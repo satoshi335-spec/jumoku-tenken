@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#5D4037">
+<title>枯死原因調査</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{--b:#5D4037;--b2:#8D6E63;--bg:#F5F2EE;--card:#fff;--line:#DDD5CC;--tx:#222;--tx2:#6b625a;
+--dead:#C62828;--weak:#EF6C00;--alive:#2E7D32;--acc:#1565C0;--sel:#FFF3E0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font-family:-apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif;background:var(--bg);color:var(--tx);font-size:16px;
+  display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+button{font-family:inherit;cursor:pointer}
+input,textarea,select{font-family:inherit;font-size:16px}
+header{background:var(--b);color:#fff;padding:calc(env(safe-area-inset-top) + 6px) 8px 6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+header .t{font-weight:700;font-size:16px;margin-right:6px;white-space:nowrap}
+.tab{font-size:15px;padding:9px 14px;border-radius:9px;border:none;background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.tab.on{background:#fff;color:var(--b)}
+header .sp{flex:1}
+main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 12px calc(env(safe-area-inset-bottom) + 40px);display:none}
+main.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+h2{font-size:18px;margin:2px 0 10px}
+h3{font-size:16px;margin:2px 0 8px;color:var(--b)}
+.note{font-size:13px;color:var(--tx2);line-height:1.6;margin:4px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 12px}
+label.f{display:block;font-size:13px;color:var(--tx2);margin-bottom:2px}
+input.i,textarea.i,select.i{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+textarea.i{min-height:90px;line-height:1.6}
+.btn{font-size:15px;font-weight:600;padding:10px 16px;border-radius:10px;border:1px solid var(--b);background:var(--b);color:#fff}
+.btn.sub{background:#fff;color:var(--b)}
+.btn.sm{font-size:14px;padding:7px 12px}
+.btn.red{border-color:var(--dead);background:#fff;color:var(--dead)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+/* 樹木一覧 */
+.tl{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.ti{background:#fff;border:1px solid var(--line);border-left:7px solid #999;border-radius:10px;padding:9px 11px;cursor:pointer}
+.ti.dead{border-left-color:var(--dead)} .ti.weak{border-left-color:var(--weak)} .ti.alive{border-left-color:var(--alive)}
+.ti b{font-size:17px}
+.ti .s{font-size:13px;color:var(--tx2);margin-top:3px;line-height:1.5}
+.st{display:inline-block;font-size:12px;font-weight:700;color:#fff;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+.st.dead{background:var(--dead)} .st.weak{background:var(--weak)} .st.alive{background:var(--alive)} .st.none{background:#999}
+.bar{height:7px;border-radius:4px;background:#eee;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--b2)}
+/* 樹木の入力 */
+#tvHead{position:sticky;top:-12px;z-index:5;background:var(--bg);padding:8px 0 6px;margin-top:-8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.seg button{font-size:15px;font-weight:700;padding:9px 16px;border:none;background:#fff;color:var(--tx2);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:none}
+.seg button.on.dead{background:var(--dead);color:#fff} .seg button.on.weak{background:var(--weak);color:#fff} .seg button.on.alive{background:var(--alive);color:#fff}
+.q{padding:9px 0;border-bottom:1px solid #eee}
+.q:last-child{border-bottom:none}
+.q .qt{font-size:15px;font-weight:600;margin-bottom:6px}
+.q .qh{font-size:12px;color:var(--tx2);font-weight:400;margin-left:6px}
+.ops{display:flex;flex-wrap:wrap;gap:6px}
+.ops button{font-size:14px;padding:8px 11px;border-radius:9px;border:1px solid var(--line);background:#fff;color:var(--tx)}
+.ops button.on{background:var(--b);border-color:var(--b);color:#fff}
+.ops button.on.bad{background:var(--dead);border-color:var(--dead)}
+.ph{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ph .p{position:relative;width:150px}
+.ph .p img{width:150px;height:112px;object-fit:cover;border-radius:8px;display:block;background:#ddd}
+.ph .p span{display:block;font-size:12px;color:var(--tx2);margin-top:2px}
+.ph .p button{position:absolute;right:4px;top:4px;width:28px;height:28px;border-radius:50%;border:none;background:rgba(0,0,0,.55);color:#fff;font-size:15px;line-height:28px;padding:0}
+.phb{display:flex;flex-wrap:wrap;gap:6px}
+.phb button{font-size:14px;padding:9px 12px;border-radius:9px;border:1px dashed var(--b2);background:#fff;color:var(--b);font-weight:600}
+.cause{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:14px}
+.cause .n{width:210px;flex-shrink:0}
+.cause .g{flex:1;height:14px;background:#eee;border-radius:7px;overflow:hidden}
+.cause .g i{display:block;height:100%;background:var(--dead)}
+.cause .v{width:90px;text-align:right;color:var(--tx2);font-size:13px}
+table.t{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
+table.t th,table.t td{border:1px solid var(--line);padding:5px 7px;text-align:left;vertical-align:top}
+table.t th{background:#EFE8E1;font-weight:600}
+table.t td.n{text-align:right;white-space:nowrap}
+/* 図面 */
+#dwWrap{position:relative;overflow:auto;-webkit-overflow-scrolling:touch;background:#ddd;border:1px solid var(--line);border-radius:10px;height:calc(100dvh - 230px);min-height:300px}
+#dwIn{position:relative;transform-origin:0 0}
+#dwIn img{display:block;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+.mk{position:absolute;transform:translate(-50%,-50%);min-width:26px;height:26px;border-radius:13px;border:2px solid #fff;color:#fff;font-size:12px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;padding:0 5px;box-shadow:0 1px 4px rgba(0,0,0,.5);white-space:nowrap;cursor:pointer}
+.mk.dead{background:var(--dead)} .mk.weak{background:var(--weak)} .mk.alive{background:var(--alive)} .mk.none{background:#777}
+.mk.cur{outline:4px solid #FFEB3B}
+#dwBar{position:sticky;top:-12px;z-index:5;background:var(--bg);padding:6px 0}
+#placeMsg{display:none;background:#FFF8E1;border:1px solid #FFB300;border-radius:9px;padding:8px 12px;margin:6px 0;font-weight:600}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:rgba(30,30,30,.9);color:#fff;
+  padding:10px 18px;border-radius:10px;font-size:15px;display:none;z-index:50;max-width:90vw}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:40;padding:16px}
+.dlg.on{display:flex}
+.dlg .box{background:#fff;border-radius:14px;padding:18px;max-width:520px;width:100%;max-height:90dvh;overflow:auto}
+#viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;z-index:45;align-items:center;justify-content:center;flex-direction:column}
+#viewer img{max-width:96vw;max-height:84vh;object-fit:contain}
+#viewer div{color:#fff;margin-top:8px}
+/* レポート（画面のプレビューと印刷で共通） */
+.rp{background:#fff;color:#000;font-family:"Hiragino Mincho ProN","Yu Mincho","MS Mincho",serif;font-size:10.5pt;line-height:1.7}
+.rp .pg{width:210mm;min-height:297mm;padding:16mm 15mm 14mm;margin:0 auto 14px;box-shadow:0 1px 6px rgba(0,0,0,.25);background:#fff;position:relative}
+.rp h1{font-size:17pt;text-align:center;margin:8mm 0 2mm;letter-spacing:.1em}
+.rp .sub{text-align:center;font-size:11pt;margin-bottom:8mm}
+.rp h2{font-size:12.5pt;margin:6mm 0 2mm;border-bottom:1.5px solid #333;padding-bottom:1mm}
+.rp h3{font-size:11pt;margin:4mm 0 1mm}
+.rp p{margin:1mm 0 2mm;text-indent:1em;white-space:pre-wrap}
+.rp table{border-collapse:collapse;width:100%;font-size:9.5pt;margin:1mm 0 3mm}
+.rp th,.rp td{border:.6pt solid #444;padding:1.2mm 2mm;vertical-align:top;text-align:left}
+.rp th{background:#eee;font-weight:600}
+.rp td.n{text-align:right;white-space:nowrap}
+.rp .zu{width:100%;border:.6pt solid #444;display:block;margin:2mm 0}
+.rp .cap{font-size:9pt;text-align:center;margin-bottom:3mm}
+.rp .al{display:grid;grid-template-columns:105mm 1fr;border:.6pt solid #444;margin-bottom:4mm;height:78mm}
+.rp .al .im{border-right:.6pt solid #444;display:flex;align-items:center;justify-content:center;background:#fafafa;overflow:hidden}
+.rp .al .im img{max-width:100%;max-height:78mm;object-fit:contain}
+.rp .al .tx{padding:2mm 3mm;font-size:9.5pt;line-height:1.6}
+.rp .al .tx b{display:block;font-size:10.5pt;border-bottom:.6pt solid #888;margin-bottom:1.5mm}
+.rp .gb{display:flex;align-items:center;gap:2mm;margin:1mm 0;font-size:9.5pt}
+.rp .gb .nm{width:62mm}
+.rp .gb .g{flex:1;height:3.2mm;background:#eee}
+.rp .gb .g i{display:block;height:100%;background:#8B0000}
+.rp .gb .v{width:30mm;text-align:right}
+.rp .ft{position:absolute;bottom:7mm;left:0;right:0;text-align:center;font-size:9pt;color:#555}
+#printArea{display:none}
+@media print{
+  @page{size:A4;margin:13mm 14mm 12mm}
+  body{display:block;height:auto;overflow:visible;background:#fff}
+  body > *:not(#printArea){display:none!important}
+  #printArea{display:block}
+  .rp .pg{box-shadow:none;margin:0;padding:0;width:auto;min-height:0;height:auto;page-break-after:always;break-after:page}
+  .rp .pg:last-child{page-break-after:auto;break-after:auto}
+  .rp .ft{display:none}
+  .rp h1{margin-top:2mm}
+  .rp .al,.rp .zw,.rp tr,.rp .gb{break-inside:avoid;page-break-inside:avoid}
+  .rp h2,.rp h3{break-after:avoid;page-break-after:avoid}
+}
+</style>
+</head>
+<body>
+<header>
+  <span class="t">枯死原因調査</span>
+  <button class="tab on" data-p="pgCase">調査の概要</button>
+  <button class="tab" data-p="pgMap">図面</button>
+  <button class="tab" data-p="pgList">樹木</button>
+  <button class="tab" data-p="pgSum">原因の集計</button>
+  <button class="tab" data-p="pgRep">レポート</button>
+  <span class="sp"></span>
+  <button class="tab" data-p="pgData">データ</button>
+</header>
+
+<!-- 調査の概要 -->
+<main id="pgCase" class="on">
+  <div class="card">
+    <h2>調査の概要</h2>
+    <div class="grid" id="caseForm"></div>
+  </div>
+  <div class="card">
+    <h3>調査の目的・経緯（レポートの「1. 調査の概要」に入ります）</h3>
+    <textarea class="i" id="caseBg" style="min-height:120px"></textarea>
+  </div>
+  <div class="card" id="startCard">
+    <h3>はじめに</h3>
+    <p class="note">PCで作った「調査の開始データ（.json）」を［データ］→［データを読み込む］で読み込むと、図面と調査する木（位置付き）が入ります。<br>
+    図面が無いときは［図面］で写真やスクリーンショットから図面を追加し、［樹木］で木を追加してください。</p>
+  </div>
+</main>
+
+<!-- 図面 -->
+<main id="pgMap">
+  <div id="dwBar" class="row">
+    <select class="i" id="dwSel" style="width:auto;min-width:200px"></select>
+    <button class="btn sub sm" id="zOut">－</button><button class="btn sub sm" id="zIn">＋</button><button class="btn sub sm" id="zFit">全体</button>
+    <span class="sp" style="flex:1"></span>
+    <button class="btn sub sm" id="dwAdd">図面を追加</button>
+    <button class="btn red sm" id="dwDel">この図面を削除</button>
+  </div>
+  <div id="placeMsg"></div>
+  <div id="dwWrap"><div id="dwIn"></div></div>
+  <p class="note">印をタップするとその木の入力に移ります。凡例：<span class="st dead">枯死</span><span class="st weak">衰弱</span><span class="st alive">健全</span><span class="st none">未入力</span></p>
+</main>
+
+<!-- 樹木一覧 -->
+<main id="pgList">
+  <div class="row" style="margin-bottom:10px">
+    <button class="btn" id="treeAdd">＋ 木を追加</button>
+    <span class="note" id="listInfo"></span>
+  </div>
+  <div class="tl" id="treeList"></div>
+</main>
+
+<!-- 1本の入力 -->
+<main id="pgTree">
+  <div id="tvHead">
+    <div class="row">
+      <button class="btn sub sm" id="tvBack">◀ 一覧</button>
+      <button class="btn sub sm" id="tvPrev">前の木</button>
+      <button class="btn sub sm" id="tvNext">次の木</button>
+      <b id="tvTitle" style="font-size:19px;margin-left:6px"></b>
+      <span class="sp" style="flex:1"></span>
+      <span class="note" id="tvProg"></span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <div class="seg" id="tvSt"><button data-v="dead" class="dead">枯死</button><button data-v="weak" class="weak">衰弱</button><button data-v="alive" class="alive">健全</button></div>
+      <button class="btn sub sm" id="tvCopy">前の木の回答を写す</button>
+      <button class="btn sub sm" id="tvPlace">図面で位置を決める</button>
+      <button class="btn sub sm" id="tvGps">現在地を記録</button>
+      <span class="note" id="tvGpsTxt"></span>
+    </div>
+    <div class="grid">
+      <div><label class="f">番号</label><input class="i" id="tvNo"></div>
+      <div><label class="f">図面番号</label><input class="i" id="tvZu"></div>
+      <div><label class="f">場所のメモ</label><input class="i" id="tvLoc" placeholder="例）葛の葉町北交差点の東 2本目"></div>
+      <div><label class="f">樹高（m）</label><input class="i" id="tvH" inputmode="decimal"></div>
+      <div><label class="f">幹周または根元径（cm）</label><input class="i" id="tvC" inputmode="decimal"></div>
+      <div><label class="f">土壌硬度（山中式 mm、任意）</label><input class="i" id="tvHard" inputmode="decimal" placeholder="24mm以上は根が伸びにくい"></div>
+    </div>
+  </div>
+  <div id="tvQs"></div>
+  <div class="card">
+    <h3>写真</h3>
+    <div class="phb" id="tvPhB"></div>
+    <div class="ph" id="tvPh"></div>
+    <input type="file" id="phFile" accept="image/*" capture="environment" style="display:none">
+  </div>
+  <div class="card">
+    <h3>所見・メモ</h3>
+    <textarea class="i" id="tvMemo" placeholder="気づいたことを自由に（レポートの樹木ごとの結果と写真アルバムに入ります）"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="btn red sm" id="tvDel">この木を削除</button>
+    </div>
+  </div>
+</main>
+
+<!-- 原因の集計 -->
+<main id="pgSum"><div id="sumBody"></div></main>
+
+<!-- レポート -->
+<main id="pgRep">
+  <div class="card">
+    <h2>レポート</h2>
+    <p class="note">「枯死原因のまとめ」と「今後の対策」は集計から自動で文を作ります。直してから［印刷・PDFで保存］してください（直した文は保存されます）。</p>
+    <div class="row" style="margin:8px 0">
+      <button class="btn" id="repPrint">印刷・PDFで保存</button>
+      <button class="btn sub" id="repHtml">HTMLで書き出す</button>
+      <button class="btn sub" id="repAuto">自動の文に戻す</button>
+    </div>
+    <label class="f">枯死原因のまとめ</label>
+    <textarea class="i" id="repConcl" style="min-height:170px"></textarea>
+    <label class="f" style="margin-top:8px">今後の対策</label>
+    <textarea class="i" id="repMeas" style="min-height:130px"></textarea>
+    <div class="row" style="margin-top:8px">
+      <label class="note"><input type="checkbox" id="repAll"> 写真アルバムに全部の写真を入れる（外すと1本につき3枚まで）</label>
+    </div>
+  </div>
+  <div id="repPrev" style="overflow:auto"></div>
+</main>
+
+<!-- データ -->
+<main id="pgData">
+  <div class="card">
+    <h2>データ</h2>
+    <div class="row">
+      <button class="btn" id="dImp">データを読み込む</button>
+      <button class="btn sub" id="dExp">バックアップを書き出す（写真込み）</button>
+      <button class="btn sub" id="dCsv">一覧をCSVで書き出す</button>
+      <input type="file" id="impFile" accept=".json,application/json" style="display:none">
+      <input type="file" id="dwFile" accept="image/*" style="display:none">
+    </div>
+    <p class="note">「データを読み込む」は、PCで作った調査の開始データ・このアプリのバックアップのどちらも読み込めます。<br>
+    入力した内容と写真はこのiPadに自動で保存されます。1日の終わりにバックアップを書き出しておくと安心です。</p>
+    <p class="note" id="dInfo"></p>
+    <div class="row" style="margin-top:14px"><button class="btn red sm" id="dClear">すべてのデータを消す</button></div>
+  </div>
+  <div class="card"><p class="note" id="verInfo"></p></div>
+</main>
+
+<div id="printArea" class="rp"></div>
+<div class="dlg" id="dlg"><div class="box"><div id="dlgBody"></div><div class="row" style="margin-top:14px;justify-content:flex-end" id="dlgBtns"></div></div></div>
+<div id="viewer"><img id="vImg"><div id="vCap"></div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const APP_VER = 1;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function toast(m){ const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(t._t); t._t = setTimeout(() => t.style.display = "none", 2600); }
+
+/* ================= 保存 ================= */
+const LS = "koshi_v1";
+const ST = {dead: "枯死", weak: "衰弱", alive: "健全"};
+const PH_LABELS = ["全景", "根元・幹", "根鉢・根", "葉・枝", "土壌", "その他"];
+function blank(){
+  return {case: {title: "サザンカ枯死原因調査", work: "", office: "", route: "", place: "", species: "サザンカ", planted: "", date: "", who: "", weather: "", rain: ""},
+          bg: "", trees: [], drawings: [], seq: 0, rep: {concl: null, meas: null, all: false}};
+}
+let S;
+try{ S = JSON.parse(localStorage.getItem(LS)) || blank(); }catch(e){ S = blank(); }
+function save(){ try{ localStorage.setItem(LS, JSON.stringify(S)); }catch(e){ toast("保存できませんでした（容量不足の可能性）"); } }
+
+let db = null;
+function idb(){
+  if(db) return Promise.resolve(db);
+  return new Promise((ok, ng) => {
+    const r = indexedDB.open("koshi", 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore("photos"); d.createObjectStore("draw"); };
+    r.onsuccess = () => { db = r.result; ok(db); };
+    r.onerror = () => ng(r.error);
+  });
+}
+async function dbDo(store, mode, fn){
+  const d = await idb();
+  return new Promise((ok, ng) => {
+    const tx = d.transaction(store, mode), st = tx.objectStore(store);
+    let res; const q = fn(st);
+    if(q) q.onsuccess = () => res = q.result;
+    tx.oncomplete = () => ok(res); tx.onerror = () => ng(tx.error); tx.onabort = () => ng(tx.error);
+  });
+}
+const dbGet = (s, k) => dbDo(s, "readonly", st => st.get(k));
+const dbPut = (s, k, v) => dbDo(s, "readwrite", st => st.put(v, k));
+const dbDel = (s, k) => dbDo(s, "readwrite", st => st.delete(k));
+const dbAll = s => dbDo(s, "readonly", st => st.getAll());
+const dbClear = s => dbDo(s, "readwrite", st => st.clear());
+if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+/* ================= 調査項目と枯死原因 ================= */
+const CAUSES = {
+  dry:  {name: "水分不足（乾燥）",
+         why: "植え付けてから根が十分に張らないうちに水分が不足し、葉が茶色く付いたまま急に枯れたものと考えられる",
+         meas: "植栽後2年程度は定期的に灌水する（夏季は週1〜2回を目安に、1本あたり十分な量）。水鉢を設け、マルチングで乾燥を防ぐ。"},
+  root: {name: "根の活着不良（植え付けの問題）",
+         why: "根鉢から周りの土へ新しい根が伸びておらず、植え付け後に根付かなかったと考えられる",
+         meas: "補植の際は植穴を根鉢の1.5〜2倍に掘り、根巻き資材（ゴム・ワイヤー・ポット等）を取り除いて植え付ける。植え付けの深さを適正にし、植え付け後の水極めを十分に行う。"},
+  soil: {name: "植栽基盤（土壌）の不良",
+         why: "植栽基盤が固く締まっている、またはガラ等が混じっているため、根が伸びにくく水分を吸えなかったと考えられる",
+         meas: "植栽基盤の耕うん・土壌改良（客土の入れ替え、改良材の混入）を行ってから補植する。"},
+  wet:  {name: "過湿・根腐れ",
+         why: "水はけが悪く根鉢が過湿となり、根腐れを起こしたと考えられる",
+         meas: "排水の改善（透水層・排水孔の確保、盛土）と土壌改良を行う。灌水は土の乾き具合を見て行う。"},
+  dmg:  {name: "機械的な損傷",
+         why: "刈払機等による幹・根元の傷や支柱の結束の食い込みで樹皮が傷み、水分の通り道が断たれたと考えられる",
+         meas: "除草作業では根元の周りを手作業にする、幹の保護材を付ける等で傷を防ぐ。支柱の結束を点検し、食い込みを直す。"},
+  pest: {name: "病害虫",
+         why: "病害虫の被害で樹勢が衰えたと考えられる",
+         meas: "発生時期に合わせて防除し、被害を受けた枝葉を取り除く。"},
+  env:  {name: "生育環境のストレス（高温・照り返し・排気ガス等）",
+         why: "舗装や壁の照り返しによる高温、車両の排気ガス等のストレスが加わったと考えられる",
+         meas: "補植する樹種を、乾燥・高温・排気ガスに強い樹種とすることを検討する。"},
+};
+/* 回答の選択肢：[値, 表示, 原因への重み, 問題の所見として集計するときの文] */
+const SECTIONS = [
+ {t: "枯れの様子", sym: true, qs: [
+  {k: "leaf", q: "枯れた葉の様子", o: [["brown", "茶色い葉が付いたまま", {dry: 2, root: 1}, "茶色く枯れた葉が付いたまま（急に枯れた）"], ["fall", "落葉している", {wet: 1, pest: 1}, "葉が落ちている"], ["yellow", "黄色く変色", {soil: 1, wet: 1}, "葉が黄色く変色"], ["spot", "斑点・すす状", {pest: 2}, "葉に斑点・すす状の汚れ"], ["green", "緑の葉が多い", null]]},
+  {k: "prog", q: "枯れの進み方", o: [["all", "全体が一度に", {dry: 2, root: 1}, "全体が一度に枯れている"], ["top", "上（枝先）から", {dry: 1, env: 1}, "枝先・上から枯れている"], ["low", "下から", {wet: 1}, "下の枝から枯れている"], ["side", "片側だけ", {dmg: 1, env: 1}, "片側だけ枯れている"], ["unk", "分からない", null]]},
+  {k: "bark", q: "枝・幹の生死", h: "爪で樹皮を少し削る", o: [["live", "緑（生きている）", null], ["part", "一部緑", null], ["dead", "全部茶色（枯れている）", null]]},
+  {k: "sprout", q: "根元・幹からの芽吹き", o: [["yes", "ある", null], ["no", "ない", null]]},
+ ]},
+ {t: "根鉢・植え付け", qs: [
+  {k: "rbMoist", q: "根鉢の湿り気", h: "根元を少し掘って確かめる", o: [["dry", "乾いて固い", {dry: 3, root: 1}, "根鉢が乾いて固い"], ["ok", "適度に湿っている", null], ["wet", "濡れて泥状", {wet: 2}, "根鉢が濡れて泥状"], ["nc", "確かめていない", null]]},
+  {k: "newRoot", q: "根鉢の外への新しい根", o: [["yes", "伸びている", null], ["no", "ほとんど伸びていない", {root: 3}, "根鉢の外へ新しい根が伸びていない"], ["nc", "確かめていない", null]]},
+  {k: "wrap", q: "根巻き資材（麻布・ゴム・ワイヤー・ポット）", o: [["no", "残っていない", null], ["yes", "残っている", {root: 2}, "根巻き資材が残っている"], ["nc", "確かめていない", null]]},
+  {k: "depth", q: "植え付けの深さ", o: [["ok", "適正", null], ["deep", "深植え（根元が埋まる）", {root: 1, wet: 1}, "深植え"], ["shallow", "浅植え・根鉢が出ている", {dry: 2, root: 1}, "浅植え・根鉢が露出"]]},
+  {k: "rootCond", q: "根の状態", o: [["ok", "白く健全", null], ["rot", "黒く腐る・異臭", {wet: 3}, "根が黒く腐っている"], ["dried", "干からびている", {dry: 2}, "根が干からびている"], ["nc", "確かめていない", null]]},
+  {k: "wobble", q: "揺らしたときのぐらつき", o: [["no", "ない", null], ["yes", "ある", {root: 2}, "ぐらつく（根付いていない）"]]},
+  {k: "mizubachi", q: "水鉢（根元の土手）", o: [["yes", "ある", null], ["no", "ない", {dry: 1}, "水鉢が無い"]]},
+ ]},
+ {t: "土壌・水分", qs: [
+  {k: "rainHit", q: "雨が当たるか", o: [["yes", "当たる", null], ["part", "一部当たらない", {dry: 1}, "雨が一部当たらない"], ["no", "ほとんど当たらない（高架下など）", {dry: 3}, "雨がほとんど当たらない（高架下）"]]},
+  {k: "surface", q: "表土の乾き", o: [["dry", "乾いている", {dry: 2}, "表土が乾いている"], ["ok", "適度に湿っている", null], ["wet", "湿りすぎ・水たまりの跡", {wet: 2}, "表土が過湿・水たまりの跡"]]},
+  {k: "hard", q: "土の硬さ（指・移植ごて）", o: [["soft", "柔らかい", null], ["mid", "やや硬い", {soil: 1}, "土がやや硬い"], ["hard", "硬くて刺さらない", {soil: 2, root: 1}, "土が硬く締まっている"]]},
+  {k: "soilType", q: "土の質", o: [["good", "良い植栽土", null], ["clay", "粘土質", {soil: 1, wet: 1}, "粘土質の土"], ["gravel", "ガラ・砕石混じり", {soil: 2}, "ガラ・砕石が混じる"], ["masa", "締まった真砂土", {soil: 1}, "締まった真砂土"]]},
+  {k: "water", q: "灌水の跡・設備", o: [["yes", "ある", null], ["no", "ない", {dry: 1}, "灌水の跡・設備が無い"]]},
+ ]},
+ {t: "周りの環境", qs: [
+  {k: "sun", q: "日当たり", o: [["sun", "日なた", null], ["half", "半日陰", null], ["shade", "高架下などで日陰", {env: 1}, "高架下などで日陰"]]},
+  {k: "heat", q: "照り返し・熱", o: [["low", "少ない", null], ["high", "舗装・壁の照り返しが強い", {env: 2, dry: 1}, "照り返し・熱が強い"]]},
+  {k: "road", q: "車道との距離", o: [["far", "1m以上", null], ["near", "1m未満", {env: 1}, "車道に近い（排気ガス・はね水）"]]},
+  {k: "weed", q: "雑草", o: [["few", "少ない", null], ["many", "茂って根元を覆う", {dry: 1}, "雑草が茂っている"]]},
+  {k: "trample", q: "人・車の踏み固め", o: [["no", "ない", null], ["yes", "ある", {soil: 1, dmg: 1}, "踏み固められている"]]},
+ ]},
+ {t: "損傷・病害虫", qs: [
+  {k: "cut", q: "幹・根元の傷（刈払機など）", o: [["no", "ない", null], ["yes", "ある", {dmg: 3}, "幹・根元に傷がある"]]},
+  {k: "tie", q: "支柱の結束の食い込み", o: [["no", "ない", null], ["yes", "ある", {dmg: 1}, "支柱の結束が食い込む"]]},
+  {k: "peel", q: "樹皮のはがれ・割れ", o: [["no", "ない", null], ["yes", "ある", {dmg: 1, dry: 1}, "樹皮のはがれ・割れ"]]},
+  {k: "insect", q: "害虫（チャドクガ・カイガラムシ等）", o: [["no", "ない", null], ["yes", "ある", {pest: 2}, "害虫の被害がある"]]},
+  {k: "disease", q: "病気（もち病・すす病・斑点）", o: [["no", "ない", null], ["yes", "ある", {pest: 2}, "病気の症状がある"]]},
+ ]},
+];
+const QS = SECTIONS.flatMap(s => s.qs.map(q => Object.assign(q, {sym: !!s.sym})));
+const SYMF = new Set(QS.filter(q => q.sym).flatMap(q => q.o.filter(o => o[2]).map(o => o[3] || o[1])));
+const QBYK = Object.fromEntries(QS.map(q => [q.k, q]));
+function optOf(k, v){ const q = QBYK[k]; return q && q.o.find(o => o[0] === v); }
+
+/* 1本の原因の点数（土壌硬度の実測も入れる） */
+function scoreOf(t){
+  const sc = {};
+  for(const q of QS){
+    const o = optOf(q.k, (t.ans || {})[q.k]);
+    if(o && o[2]) for(const c in o[2]) sc[c] = (sc[c] || 0) + o[2][c];
+  }
+  const hd = parseFloat(t.hard);
+  if(hd >= 27) sc.soil = (sc.soil || 0) + 3; else if(hd >= 24) sc.soil = (sc.soil || 0) + 2;
+  return sc;
+}
+/* 1本の問題の所見（文） */
+function findingsOf(t){
+  const f = [], sy = [];
+  for(const q of QS){ const o = optOf(q.k, (t.ans || {})[q.k]); if(o && o[2]) (q.sym ? sy : f).push(o[3] || o[1]); }
+  f.push(...sy);
+  const hd = parseFloat(t.hard);
+  if(hd >= 24) f.push("土壌硬度 " + hd + "mm（根が伸びにくい）");
+  return f;
+}
+function topCause(t){
+  if(t.st === "alive") return null;
+  const sc = scoreOf(t); let best = null;
+  for(const c in sc) if(!best || sc[c] > sc[best]) best = c;
+  return best && sc[best] >= 2 ? best : null;
+}
+function answered(t){ return QS.filter(q => (t.ans || {})[q.k]).length; }
+
+/* ================= 画面の切り替え ================= */
+let cur = "pgCase", curTree = null;
+function show(p){
+  cur = p;
+  document.querySelectorAll("main").forEach(m => m.classList.toggle("on", m.id === p));
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.p === p || (p === "pgTree" && b.dataset.p === "pgList")));
+  if(p === "pgCase") renderCase();
+  if(p === "pgMap") renderMap();
+  if(p === "pgList") renderList();
+  if(p === "pgSum") renderSum();
+  if(p === "pgRep") renderRep();
+  if(p === "pgData") renderData();
+}
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => { placing = null; show(b.dataset.p); });
+
+/* ================= 調査の概要 ================= */
+const CASE_F = [["title", "調査名"], ["work", "業務名"], ["office", "発注者"], ["route", "路線"], ["place", "場所"], ["species", "樹種"],
+  ["planted", "植栽の時期（分かれば）"], ["date", "調査日"], ["who", "調査者"], ["weather", "天候"], ["rain", "最近の降雨（分かれば）"]];
+function renderCase(){
+  $("caseForm").innerHTML = CASE_F.map(([k, l]) => '<div><label class="f">' + l + '</label><input class="i" data-k="' + k + '" value="' + esc(S.case[k]) + '"' +
+    (k === "date" ? ' type="date"' : "") + '></div>').join("");
+  $("caseForm").querySelectorAll("input").forEach(i => i.oninput = () => { S.case[i.dataset.k] = i.value; save(); });
+  $("caseBg").value = S.bg || "";
+  $("startCard").style.display = S.trees.length ? "none" : "";
+}
+$("caseBg").oninput = () => { S.bg = $("caseBg").value; save(); };
+
+/* ================= 樹木一覧 ================= */
+function treeLabel(t){ return (t.zu ? String(t.zu).replace(/^150-41-/, "") + " " : "") + (t.no || "（番号なし）"); }
+function renderList(){
+  const n = {dead: 0, weak: 0, alive: 0, none: 0};
+  S.trees.forEach(t => n[t.st || "none"]++);
+  $("listInfo").textContent = "全 " + S.trees.length + " 本（枯死 " + n.dead + "・衰弱 " + n.weak + "・健全 " + n.alive + (n.none ? "・未入力 " + n.none : "") + "）";
+  $("treeList").innerHTML = S.trees.map((t, i) => {
+    const a = answered(t), tc = topCause(t);
+    return '<div class="ti ' + (t.st || "") + '" data-i="' + i + '"><b>' + esc(treeLabel(t)) + '</b><span class="st ' + (t.st || "none") + '">' + (ST[t.st] || "未入力") + '</span>' +
+      '<div class="s">' + (t.loc ? esc(t.loc) + "<br>" : "") + "回答 " + a + "/" + QS.length + "・写真 " + (t.photos || []).length + "枚" +
+      (t.pos ? "" : "・<span style='color:var(--dead)'>位置未設定</span>") + (tc ? "<br>推定：" + CAUSES[tc].name : "") + '</div>' +
+      '<div class="bar"><i style="width:' + Math.round(a / QS.length * 100) + '%"></i></div></div>';
+  }).join("") || '<p class="note">まだ木がありません。［＋ 木を追加］か、［データ］から調査の開始データを読み込んでください。</p>';
+  $("treeList").querySelectorAll(".ti").forEach(el => el.onclick = () => openTree(+el.dataset.i));
+}
+$("treeAdd").onclick = () => {
+  const last = S.trees[S.trees.length - 1];
+  S.trees.push({id: "t" + (++S.seq) + "_" + Date.now().toString(36), no: "", zu: last ? last.zu : "", st: "dead", ans: {}, photos: [], t: Date.now()});
+  save(); openTree(S.trees.length - 1);
+};
+
+/* ================= 1本の入力 ================= */
+function T(){ return S.trees[curTree]; }
+function touch(){ const t = T(); if(t){ t.t = Date.now(); save(); } }
+function openTree(i){
+  curTree = i; show("pgTree"); renderTree();
+  $("pgTree").scrollTop = 0;
+}
+function renderTree(){
+  const t = T(); if(!t){ show("pgList"); return; }
+  $("tvTitle").textContent = treeLabel(t);
+  $("tvProg").textContent = (curTree + 1) + " / " + S.trees.length + " 本目　回答 " + answered(t) + "/" + QS.length;
+  $("tvSt").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === t.st));
+  $("tvNo").value = t.no || ""; $("tvZu").value = t.zu || ""; $("tvLoc").value = t.loc || "";
+  $("tvH").value = t.h || ""; $("tvC").value = t.c || ""; $("tvHard").value = t.hard || ""; $("tvMemo").value = t.memo || "";
+  $("tvGpsTxt").textContent = t.gps ? "緯度 " + t.gps.lat.toFixed(6) + " 経度 " + t.gps.lng.toFixed(6) + "（±" + Math.round(t.gps.acc) + "m）" : "";
+  $("tvPlace").textContent = t.pos ? "図面で位置を直す" : "図面で位置を決める（未設定）";
+  $("tvQs").innerHTML = SECTIONS.map(s => '<div class="card"><h3>' + s.t + '</h3>' + s.qs.map(q =>
+    '<div class="q"><div class="qt">' + q.q + (q.h ? '<span class="qh">' + q.h + '</span>' : "") + '</div><div class="ops">' +
+    q.o.map(o => '<button data-k="' + q.k + '" data-v="' + o[0] + '" class="' + ((t.ans || {})[q.k] === o[0] ? "on" : "") + (o[2] ? " bad" : "") + '">' + o[1] + '</button>').join("") +
+    '</div></div>').join("") + '</div>').join("");
+  $("tvQs").querySelectorAll(".ops button").forEach(b => b.onclick = () => {
+    const t = T(); t.ans = t.ans || {};
+    t.ans[b.dataset.k] = t.ans[b.dataset.k] === b.dataset.v ? "" : b.dataset.v;
+    b.parentNode.querySelectorAll("button").forEach(x => x.classList.toggle("on", t.ans[b.dataset.k] === x.dataset.v));
+    touch(); $("tvProg").textContent = (curTree + 1) + " / " + S.trees.length + " 本目　回答 " + answered(t) + "/" + QS.length;
+  });
+  $("tvPhB").innerHTML = PH_LABELS.map(l => '<button data-l="' + l + '">📷 ' + l + '</button>').join("");
+  $("tvPhB").querySelectorAll("button").forEach(b => b.onclick = () => { phLabel = b.dataset.l; $("phFile").click(); });
+  renderPhotos();
+}
+[["tvNo", "no"], ["tvZu", "zu"], ["tvLoc", "loc"], ["tvH", "h"], ["tvC", "c"], ["tvHard", "hard"], ["tvMemo", "memo"]].forEach(([id, k]) =>
+  $(id).addEventListener("input", () => { const t = T(); if(!t) return; t[k] = $(id).value; touch(); if(k === "no" || k === "zu") $("tvTitle").textContent = treeLabel(t); }));
+$("tvSt").querySelectorAll("button").forEach(b => b.onclick = () => { T().st = b.dataset.v; touch(); renderTree(); });
+$("tvBack").onclick = () => show("pgList");
+$("tvPrev").onclick = () => { if(curTree > 0) openTree(curTree - 1); };
+$("tvNext").onclick = () => { if(curTree < S.trees.length - 1) openTree(curTree + 1); else toast("最後の木です"); };
+$("tvCopy").onclick = () => {
+  if(curTree < 1){ toast("前の木がありません"); return; }
+  const p = S.trees[curTree - 1], t = T(); t.ans = t.ans || {};
+  let n = 0;
+  for(const k in (p.ans || {})) if(p.ans[k] && !t.ans[k]){ t.ans[k] = p.ans[k]; n++; }
+  touch(); renderTree(); toast(n ? "まだ答えていない " + n + " 項目に前の木の回答を写しました" : "写す回答はありませんでした");
+};
+$("tvDel").onclick = async () => {
+  const t = T();
+  if(!confirm(treeLabel(t) + " を削除しますか？（写真も消えます）")) return;
+  for(const p of t.photos || []) await dbDel("photos", p.id).catch(() => {});
+  S.trees.splice(curTree, 1); save(); show("pgList");
+};
+$("tvGps").onclick = () => {
+  if(!navigator.geolocation){ toast("この端末では現在地が使えません"); return; }
+  toast("現在地を調べています…");
+  navigator.geolocation.getCurrentPosition(p => {
+    const t = T(); t.gps = {lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy}; touch(); renderTree(); toast("現在地を記録しました");
+  }, e => toast("現在地が分かりませんでした（" + e.message + "）"), {enableHighAccuracy: true, timeout: 20000, maximumAge: 0});
+};
+$("tvPlace").onclick = () => {
+  if(!S.drawings.length){ toast("図面がありません。［図面］で図面を追加してください"); return; }
+  placing = T().id;
+  const t = T();
+  if(t.pos && S.drawings.some(d => d.id === t.pos.d)) dwCur = t.pos.d;
+  show("pgMap");
+};
+
+/* ---- 写真 ---- */
+let phLabel = "全景";
+$("phFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if(!f) return;
+  try{
+    const data = await shrink(f, 1600, 0.82);
+    const t = T(), id = "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    await dbPut("photos", id, {id, tree: t.id, label: phLabel, data, t: Date.now()});
+    t.photos = t.photos || []; t.photos.push({id, label: phLabel}); touch(); renderPhotos();
+    toast(phLabel + " の写真を保存しました");
+  }catch(err){ alert("写真を保存できませんでした\n" + err.message); }
+});
+function loadImg(src){ return new Promise((ok, ng) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ng(new Error("画像を開けません")); im.src = src; }); }
+async function shrink(file, max, q){
+  const u = URL.createObjectURL(file);
+  try{
+    const im = await loadImg(u);
+    const s = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s);
+    c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", q);
+  }finally{ URL.revokeObjectURL(u); }
+}
+async function renderPhotos(){
+  const t = T(); if(!t) return;
+  const ps = t.photos || [];
+  const items = await Promise.all(ps.map(p => dbGet("photos", p.id).catch(() => null)));
+  if(T() !== t) return;
+  $("tvPh").innerHTML = ps.map((p, i) => '<div class="p"><img data-i="' + i + '" src="' + (items[i] ? items[i].data : "") + '"><button data-d="' + i + '">×</button><span>' + esc(p.label) + '</span></div>').join("") ||
+    '<span class="note">写真はまだありません。上のボタンで撮影します（枯れた木は全景・根元・根鉢を撮っておくとレポートが分かりやすくなります）。</span>';
+  $("tvPh").querySelectorAll("img").forEach(im => im.onclick = () => view(im.src, treeLabel(t) + "　" + ps[+im.dataset.i].label));
+  $("tvPh").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    const p = ps[+b.dataset.d];
+    if(!confirm("この写真（" + p.label + "）を削除しますか？")) return;
+    await dbDel("photos", p.id).catch(() => {}); ps.splice(+b.dataset.d, 1); touch(); renderPhotos();
+  });
+}
+function view(src, cap){ $("vImg").src = src; $("vCap").textContent = cap || ""; $("viewer").style.display = "flex"; }
+$("viewer").onclick = () => $("viewer").style.display = "none";
+
+/* ================= 図面 ================= */
+let dwCur = null, zoom = 0, placing = null, dwImgCache = {};
+async function dwData(id){
+  if(dwImgCache[id]) return dwImgCache[id];
+  const d = await dbGet("draw", id); if(d) dwImgCache[id] = d.data; return d ? d.data : null;
+}
+async function renderMap(){
+  const sel = $("dwSel");
+  if(!S.drawings.length){
+    sel.innerHTML = ""; $("dwIn").innerHTML = '<p class="note" style="padding:20px">図面がありません。［図面を追加］で図面の画像（写真・スクリーンショット・PDFを画像にしたもの）を選ぶか、［データ］から調査の開始データを読み込んでください。</p>';
+    $("placeMsg").style.display = "none"; return;
+  }
+  if(!S.drawings.some(d => d.id === dwCur)) dwCur = S.drawings[0].id;
+  sel.innerHTML = S.drawings.map(d => '<option value="' + d.id + '"' + (d.id === dwCur ? " selected" : "") + '>' + esc(d.name) + "（" + S.trees.filter(t => t.pos && t.pos.d === d.id).length + "本）</option>").join("");
+  const d = S.drawings.find(x => x.id === dwCur);
+  const pt = placing && S.trees.find(t => t.id === placing);
+  $("placeMsg").style.display = pt ? "block" : "none";
+  if(pt) $("placeMsg").innerHTML = esc(treeLabel(pt)) + " の位置をタップしてください（図面は［▼］で切り替え）　<button class='btn sub sm' id='plCancel'>やめる</button>";
+  if(pt) $("plCancel").onclick = () => { placing = null; openTree(S.trees.indexOf(pt)); };
+  const src = await dwData(d.id);
+  const W = $("dwWrap").clientWidth - 4;
+  if(!zoom) zoom = (W - 16) / d.w;
+  const s = zoom;
+  $("dwIn").style.width = d.w * s + "px"; $("dwIn").style.height = d.h * s + "px";
+  $("dwIn").innerHTML = '<img src="' + (src || "") + '" style="width:' + d.w * s + 'px;height:' + d.h * s + 'px" draggable="false">' +
+    S.trees.map((t, i) => t.pos && t.pos.d === d.id ? '<div class="mk ' + (t.st || "none") + (t.id === placing ? " cur" : "") + '" data-i="' + i + '" style="left:' + t.pos.x * s + 'px;top:' + t.pos.y * s + 'px">' + esc(t.no || "?") + '</div>' : "").join("");
+  $("dwIn").querySelectorAll(".mk").forEach(m => m.onclick = e => { e.stopPropagation(); if(placing) return; openTree(+m.dataset.i); });
+}
+$("dwSel").onchange = () => { dwCur = $("dwSel").value; zoom = 0; renderMap(); };
+$("zIn").onclick = () => { zoom *= 1.4; renderMap(); };
+$("zOut").onclick = () => { zoom /= 1.4; renderMap(); };
+$("zFit").onclick = () => { zoom = 0; renderMap(); };
+$("dwIn").addEventListener("click", e => {
+  if(!placing) return;
+  const d = S.drawings.find(x => x.id === dwCur); if(!d) return;
+  const r = $("dwIn").getBoundingClientRect();
+  const x = (e.clientX - r.left) / zoom, y = (e.clientY - r.top) / zoom;
+  const i = S.trees.findIndex(t => t.id === placing); if(i < 0) return;
+  S.trees[i].pos = {d: d.id, x: Math.round(x), y: Math.round(y)};
+  if(!S.trees[i].zu) S.trees[i].zu = d.name;
+  placing = null; save(); toast("位置を決めました"); openTree(i);
+});
+$("dwAdd").onclick = () => $("dwFile").click();
+$("dwFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if(!f) return;
+  const name = prompt("図面の名前（例：150-41-010）", f.name.replace(/\.[^.]+$/, ""));
+  if(name == null) return;
+  try{
+    const data = await shrink(f, 3000, 0.85), im = await loadImg(data);
+    const id = "d" + Date.now().toString(36);
+    await dbPut("draw", id, {id, data});
+    S.drawings.push({id, name: name || "図面", w: im.naturalWidth, h: im.naturalHeight}); save();
+    dwCur = id; zoom = 0; renderMap(); toast("図面を追加しました");
+  }catch(err){ alert("図面を追加できませんでした\n" + err.message); }
+});
+$("dwDel").onclick = async () => {
+  const d = S.drawings.find(x => x.id === dwCur); if(!d) return;
+  const n = S.trees.filter(t => t.pos && t.pos.d === d.id).length;
+  if(!confirm(d.name + " を削除しますか？" + (n ? "\nこの図面に置いた " + n + " 本は位置未設定になります（入力内容は消えません）" : ""))) return;
+  S.trees.forEach(t => { if(t.pos && t.pos.d === d.id) delete t.pos; });
+  S.drawings = S.drawings.filter(x => x !== d); await dbDel("draw", d.id).catch(() => {}); delete dwImgCache[d.id];
+  save(); dwCur = null; zoom = 0; renderMap();
+};
+
+/* ================= 集計 ================= */
+function summary(){
+  const dead = S.trees.filter(t => t.st === "dead" || t.st === "weak"), alive = S.trees.filter(t => t.st === "alive");
+  // 所見ごとの本数（枯れた木・健全な木）
+  const fd = new Map();
+  const addF = (list, key) => list.forEach(t => findingsOf(t).forEach(f => { const o = fd.get(f) || {f, d: 0, a: 0}; o[key]++; fd.set(f, o); }));
+  addF(dead, "d"); addF(alive, "a");
+  const finds = [...fd.values()].sort((x, y) => (y.d - y.a * (dead.length / Math.max(alive.length, 1))) - (x.d - x.a * (dead.length / Math.max(alive.length, 1))) || y.d - x.d);
+  // 原因の点数：枯れた木の合計から、健全な木の平均×本数を引く（健全な木にも同じ所見があれば原因としては弱い）
+  const sumSc = list => { const o = {}; list.forEach(t => { const s = scoreOf(t); for(const c in s) o[c] = (o[c] || 0) + s[c]; }); return o; };
+  const sd = sumSc(dead), sa = sumSc(alive);
+  const causes = Object.keys(CAUSES).map(c => {
+    const adj = (sd[c] || 0) - (alive.length ? (sa[c] || 0) / alive.length * dead.length : 0);
+    return {c, raw: sd[c] || 0, adj: Math.max(0, adj), n: dead.filter(t => (scoreOf(t)[c] || 0) >= 2).length};
+  }).filter(x => x.raw > 0).sort((a, b) => b.adj - a.adj || b.raw - a.raw);
+  return {dead, alive, finds, causes, nW: S.trees.filter(t => t.st === "weak").length, nD: S.trees.filter(t => t.st === "dead").length,
+          noAns: S.trees.filter(t => !answered(t)).length};
+}
+function renderSum(){
+  const m = summary();
+  if(!S.trees.length){ $("sumBody").innerHTML = '<div class="card"><p class="note">まだ木がありません。</p></div>'; return; }
+  const mx = Math.max(1, ...m.causes.map(c => c.adj));
+  $("sumBody").innerHTML =
+    '<div class="card"><h2>原因の集計</h2><p class="note">調査した木 ' + S.trees.length + ' 本：枯死 ' + m.nD + '・衰弱 ' + m.nW + '・健全 ' + m.alive.length +
+    (m.noAns ? '（回答の無い木 ' + m.noAns + ' 本）' : "") + '</p>' +
+    '<h3 style="margin-top:12px">推定される枯死原因（点数が高いほど可能性が高い）</h3>' +
+    (m.causes.length ? m.causes.map(c => '<div class="cause"><span class="n">' + CAUSES[c.c].name + '</span><span class="g"><i style="width:' + Math.round(c.adj / mx * 100) + '%"></i></span>' +
+      '<span class="v">' + (c.adj / Math.max(m.dead.length, 1)).toFixed(1) + '点・' + c.n + '本</span></div>').join("") : '<p class="note">まだ判断できる回答がありません。</p>') +
+    '<p class="note">点数＝枯れた（衰弱を含む）木1本あたりの所見の重み。健全な木にも同じ所見があれば、その分を差し引いています（0点＝健全な木と差が無い）。「本」はその原因の所見が目立つ枯れた木の本数。</p></div>' +
+    '<div class="card"><h3>所見ごとの本数</h3><table class="t"><tr><th>所見</th><th>枯死・衰弱（' + m.dead.length + '本中）</th><th>健全（' + m.alive.length + '本中）</th></tr>' +
+    m.finds.map(f => '<tr><td>' + esc(f.f) + '</td><td class="n">' + f.d + '</td><td class="n">' + f.a + '</td></tr>').join("") + '</table>' +
+    '<p class="note">枯れた木に多く、健全な木に少ない所見ほど、枯死の原因に関わっている可能性が高いと考えられます。</p></div>';
+}
+
+/* ================= レポート ================= */
+function autoConcl(m){
+  const L = [];
+  L.push("調査した" + S.trees.length + "本のうち、枯死" + m.nD + "本、衰弱" + m.nW + "本、健全" + m.alive.length + "本であった。");
+  const sym = m.finds.filter(f => f.d > 0 && SYMF.has(f.f)).slice(0, 2);
+  if(sym.length) L.push("枯れ方は、" + sym.map(f => "「" + f.f + "」（" + m.dead.length + "本中" + f.d + "本）").join("、") + "が多かった。");
+  const top = m.finds.filter(f => f.d > 0 && !SYMF.has(f.f)).slice(0, 5);
+  if(top.length) L.push("枯れた木に多く見られた所見は、" + top.map(f => "「" + f.f + "」（" + m.dead.length + "本中" + f.d + "本）").join("、") + "であった。");
+  if(m.alive.length && top.length){
+    const diff = top.filter(f => f.a === 0), same = top.filter(f => f.a > 0);
+    if(diff.length === top.length) L.push("一方、枯れていない木（" + m.alive.length + "本）では、これらの所見は見られなかった。");
+    else if(diff.length) L.push("一方、枯れていない木（" + m.alive.length + "本）では、" + diff.map(f => "「" + f.f + "」").join("、") + "は見られなかった" +
+      (same.length ? "が、" + same.map(f => "「" + f.f + "」").join("、") + "は枯れていない木にも見られた" : "") + "。");
+  }
+  if(m.causes.length){
+    const c1 = m.causes[0];
+    let s = "以上から、枯死の主な原因は" + CAUSES[c1.c].name + "と考えられる。" + CAUSES[c1.c].why;
+    if(c1.c === "dry" && m.finds.some(f => f.f.indexOf("雨がほとんど当たらない") >= 0 && f.d > 0)) s += "。とくに高架下で降雨が当たりにくく、自然の降雨による水分補給が期待できない環境である";
+    L.push(s + "。");
+    const c2 = m.causes.slice(1).filter(c => c.adj >= c1.adj * 0.4).slice(0, 2);
+    if(c2.length) L.push("また、" + c2.map(c => CAUSES[c.c].name).join("、") + "も枯死に影響したと考えられる。");
+  } else L.push("（調査項目の回答が少ないため、原因を推定できていない。）");
+  L.push("なお、本調査は現地での目視等による簡易な調査であり、推定した原因は可能性の高いものである。");
+  return L.join("\n");
+}
+function autoMeas(m){
+  const cs = m.causes.filter((c, i) => i === 0 || c.adj >= (m.causes[0].adj * 0.4)).slice(0, 3);
+  const L = cs.map((c, i) => (i + 1) + "．" + CAUSES[c.c].name + "への対策：" + CAUSES[c.c].meas);
+  L.push((L.length + 1) + "．枯死した木は撤去・補植を検討し、補植後は活着を確かめるまで経過を観察する。");
+  return L.join("\n");
+}
+function repTexts(){
+  const m = summary();
+  return {m, concl: S.rep.concl != null ? S.rep.concl : autoConcl(m), meas: S.rep.meas != null ? S.rep.meas : autoMeas(m)};
+}
+function renderRep(){
+  const r = repTexts();
+  $("repConcl").value = r.concl; $("repMeas").value = r.meas; $("repAll").checked = !!S.rep.all;
+  clearTimeout(renderRep._t); renderRep._t = setTimeout(buildPreview, 50);
+}
+$("repConcl").oninput = () => { S.rep.concl = $("repConcl").value; save(); schedPrev(); };
+$("repMeas").oninput = () => { S.rep.meas = $("repMeas").value; save(); schedPrev(); };
+$("repAll").onchange = () => { S.rep.all = $("repAll").checked; save(); schedPrev(); };
+$("repAuto").onclick = () => { if(!confirm("直した文を消して、集計から作った文に戻しますか？")) return; S.rep.concl = null; S.rep.meas = null; save(); renderRep(); };
+function schedPrev(){ clearTimeout(schedPrev._t); schedPrev._t = setTimeout(buildPreview, 600); }
+async function buildPreview(){ $("repPrev").innerHTML = '<div class="rp">' + await reportHtml() + '</div>'; }
+
+/* 図面に印と番号を描いた画像（レポート用） */
+async function drawingImage(d){
+  const src = await dwData(d.id); if(!src) return null;
+  const im = await loadImg(src);
+  const ts = S.trees.filter(t => t.pos && t.pos.d === d.id);
+  // 印のある所を中心に切り出す（横長の帯）
+  let x0 = 0, y0 = 0, x1 = d.w, y1 = d.h;
+  if(ts.length){
+    const xs = ts.map(t => t.pos.x), ys = ts.map(t => t.pos.y);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const w = Math.min(d.w, Math.max(Math.max(...xs) - Math.min(...xs) + d.w * 0.25, d.w * 0.55)), h = Math.min(d.h, w * 0.62);
+    x0 = Math.max(0, Math.min(d.w - w, cx - w / 2)); y0 = Math.max(0, Math.min(d.h - h, cy - h / 2)); x1 = x0 + w; y1 = y0 + h;
+  }
+  const W = 2000, sc = W / (x1 - x0), H = Math.round((y1 - y0) * sc);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.drawImage(im, x0, y0, x1 - x0, y1 - y0, 0, 0, W, H);
+  const col = {dead: "#C62828", weak: "#EF6C00", alive: "#2E7D32"};
+  const R = 15;
+  g.font = "bold 22px sans-serif"; g.textBaseline = "middle";
+  ts.forEach(t => {
+    const x = (t.pos.x - x0) * sc, y = (t.pos.y - y0) * sc;
+    g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fillStyle = col[t.st] || "#777"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#fff"; g.stroke();
+    const lb = String(t.no || "?"), tw = g.measureText(lb).width;
+    g.fillStyle = "rgba(255,255,255,.9)"; g.fillRect(x - tw / 2 - 4, y - R - 32, tw + 8, 26);
+    g.fillStyle = col[t.st] || "#333"; g.textAlign = "center"; g.fillText(lb, x, y - R - 19); g.textAlign = "left";
+  });
+  // 凡例
+  const lg = [["枯死", col.dead], ["衰弱", col.weak], ["健全", col.alive]].filter(x => ts.some(t => ST[t.st] === x[0]));
+  let lx = 16; g.font = "bold 24px sans-serif";
+  g.fillStyle = "rgba(255,255,255,.92)"; g.fillRect(8, H - 50, 30 + lg.reduce((a, x) => a + g.measureText(x[0]).width + 60, 0), 42);
+  lg.forEach(([t, cc]) => { g.beginPath(); g.arc(lx + 14, H - 29, 12, 0, Math.PI * 2); g.fillStyle = cc; g.fill(); g.fillStyle = "#111"; g.fillText(t, lx + 32, H - 28); lx += g.measureText(t).width + 60; });
+  return {src: c.toDataURL("image/jpeg", 0.85), n: ts.length};
+}
+async function reportHtml(){
+  const {m, concl, meas} = repTexts(), C = S.case;
+  const pages = [];
+  const foot = () => '<div class="ft">' + esc(C.title || "枯死原因調査") + '　－' + (pages.length + 1) + '－</div>';
+  const para = s => String(s || "").split(/\n+/).filter(x => x.trim()).map(x => '<p>' + esc(x) + '</p>').join("");
+  // 1ページ目：概要とまとめ
+  const mx = Math.max(1, ...m.causes.map(c => c.adj));
+  let h = '<h1>' + esc(C.title || "枯死原因調査") + '　報告</h1><div class="sub">' + esc(C.date ? C.date.replace(/-/g, "/") : "") + (C.who ? "　" + esc(C.who) : "") + '</div>' +
+    '<h2>1．調査の概要</h2><table>' +
+    [["業務名", C.work], ["発注者", C.office], ["路線・場所", [C.route, C.place].filter(Boolean).join("　")], ["樹種", C.species], ["植栽の時期", C.planted],
+     ["調査日", C.date ? C.date.replace(/-/g, "/") : ""], ["天候", [C.weather, C.rain ? "最近の降雨：" + C.rain : ""].filter(Boolean).join("　")], ["調査者", C.who],
+     ["調査本数", S.trees.length + "本（枯死 " + m.nD + "本・衰弱 " + m.nW + "本・健全 " + m.alive.length + "本）"]]
+      .filter(r => r[1]).map(r => '<tr><th style="width:30mm">' + r[0] + '</th><td>' + esc(r[1]) + '</td></tr>').join("") + '</table>' +
+    para(S.bg) +
+    '<h2>2．枯死原因のまとめ</h2>' + para(concl) +
+    (m.causes.some(c => c.adj > 0) ? '<h3>推定される原因（枯れた木1本あたりの点数。高いほど可能性が高い）</h3>' + m.causes.filter(c => c.adj > 0).slice(0, 5).map(c => '<div class="gb"><span class="nm">' + CAUSES[c.c].name +
+      '</span><span class="g"><i style="width:' + Math.round(c.adj / mx * 100) + '%"></i></span><span class="v">' + (c.adj / Math.max(m.dead.length, 1)).toFixed(1) + '点・' + c.n + '本</span></div>').join("") : "") +
+    '<h2>3．今後の対策</h2>' + para(meas);
+  const head1 = h;                         // 所見の集計・樹木ごとの結果は、続けて同じ流れに入れる（印刷で余白のページを作らない）
+  // 所見の集計と樹木ごとの結果
+  h = '<h2>4．所見の集計</h2><table><thead><tr><th>所見</th><th style="width:30mm">枯死・衰弱<br>（' + m.dead.length + '本中）</th><th style="width:26mm">健全<br>（' + m.alive.length + '本中）</th></tr></thead>' +
+    m.finds.slice(0, 18).map(f => '<tr><td>' + esc(f.f) + '</td><td class="n">' + f.d + '本</td><td class="n">' + f.a + '本</td></tr>').join("") + '</table>' +
+    '<h2>5．樹木ごとの結果</h2><table><thead><tr><th style="width:22mm">番号</th><th style="width:13mm">状態</th><th>主な所見</th><th style="width:38mm">推定される原因</th></tr></thead>';
+  const rows = S.trees.map(t => { const tc = topCause(t); return '<tr><td>' + esc(treeLabel(t)) + '</td><td>' + (ST[t.st] || "") + '</td><td>' + esc(findingsOf(t).slice(0, 5).join("、") + (t.memo ? "。" + t.memo : "")) +
+    '</td><td>' + (tc ? CAUSES[tc].name : (t.st === "alive" ? "－" : "")) + '</td></tr>'; });
+  pages.push(head1 + h + rows.join("") + '</table>' + foot());
+  // 位置図
+  const dws = S.drawings.filter(d => S.trees.some(t => t.pos && t.pos.d === d.id));
+  if(dws.length){
+    let hh = '<h2>6．位置図</h2>';
+    for(const d of dws){
+      const di = await drawingImage(d);
+      if(di) hh += '<div class="zw"><img class="zu" src="' + di.src + '"><div class="cap">図面 ' + esc(d.name) + '（' + di.n + '本）</div></div>';
+    }
+    pages.push(hh + foot());
+  }
+  // 写真アルバム（1ページ3枚）
+  const al = [];
+  for(const t of S.trees){
+    const ps = (t.photos || []).slice().sort((a, b) => PH_LABELS.indexOf(a.label) - PH_LABELS.indexOf(b.label));
+    for(const p of (S.rep.all ? ps : ps.slice(0, 3))) al.push({t, p});
+  }
+  if(al.length){
+    let hh = '<h2>7．写真アルバム</h2>';
+    for(const {t, p} of al){
+      const ph = await dbGet("photos", p.id).catch(() => null);
+      const f = findingsOf(t), tc = topCause(t);
+      hh += '<div class="al"><div class="im">' + (ph ? '<img src="' + ph.data + '">' : "（写真なし）") + '</div><div class="tx"><b>' + esc(treeLabel(t)) + '　' + esc(p.label) + '</b>' +
+        '状態：' + (ST[t.st] || "") + (t.h ? "　樹高 " + esc(t.h) + "m" : "") + (t.c ? "　幹周 " + esc(t.c) + "cm" : "") + '<br>' +
+        (t.loc ? "場所：" + esc(t.loc) + "<br>" : "") +
+        (f.length ? "所見：" + esc(f.slice(0, 6).join("、")) + "<br>" : "") + (tc ? "推定される原因：" + CAUSES[tc].name + "<br>" : "") + (t.memo ? "メモ：" + esc(t.memo) : "") + '</div></div>';
+    }
+    pages.push(hh + foot());
+  }
+  return pages.map(p => '<div class="pg">' + p + '</div>').join("");
+}
+$("repPrint").onclick = async () => {
+  toast("レポートを作っています…");
+  $("printArea").innerHTML = await reportHtml();
+  await Promise.all([...$("printArea").querySelectorAll("img")].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
+  window.print();
+};
+$("repHtml").onclick = async () => {
+  toast("レポートを作っています…");
+  const css = [...document.styleSheets[0].cssRules].map(r => r.cssText).filter(t => t.indexOf(".rp") >= 0 || t.indexOf("@page") >= 0 || t.indexOf("@media print") >= 0).join("\n")
+    .replace(/body > \*:not\(#printArea\)\s*\{[^}]*\}/, "");
+  const html = '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>' + esc(S.case.title) + '</title><style>body{margin:0;background:#888}' + css +
+    '@media print{#printArea{display:block}}</style></head><body><div class="rp" id="printArea" style="display:block;padding:10px 0">' + await reportHtml() + '</div></body></html>';
+  saveFile(new Blob([html], {type: "text/html"}), (S.case.title || "枯死原因調査") + "_報告_" + stamp() + ".html");
+};
+
+/* ================= データ ================= */
+function stamp(){ const d = new Date(), p = n => String(n).padStart(2, "0"); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "_" + p(d.getHours()) + p(d.getMinutes()); }
+/* iPad の共有は、ボタンを押した直後でないと開けない → 用意ができたら［保存する］を押してもらう */
+function saveFile(blob, name){
+  const f = new File([blob], name, {type: blob.type});
+  $("dlgBody").innerHTML = '<h3>保存の準備ができました</h3><p class="note">' + esc(name) + '（' + (blob.size / 1048576).toFixed(1) + ' MB）</p>';
+  $("dlgBtns").innerHTML = '<button class="btn sub" id="dlgNo">閉じる</button><button class="btn" id="dlgOk">保存する</button>';
+  $("dlg").classList.add("on");
+  $("dlgNo").onclick = () => $("dlg").classList.remove("on");
+  $("dlgOk").onclick = async () => {
+    if(navigator.canShare && navigator.canShare({files: [f]})){
+      try{ await navigator.share({files: [f]}); $("dlg").classList.remove("on"); return; }
+      catch(e){ if(e.name === "AbortError") return; }
+    }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    $("dlg").classList.remove("on");
+  };
+}
+function renderData(){
+  const np = S.trees.reduce((a, t) => a + (t.photos || []).length, 0);
+  $("dInfo").textContent = "このiPadのデータ：樹木 " + S.trees.length + " 本・写真 " + np + " 枚・図面 " + S.drawings.length + " 枚";
+  $("verInfo").textContent = "枯死原因調査 v" + APP_VER;
+}
+$("dExp").onclick = async () => {
+  toast("書き出す内容を集めています…");
+  const photos = await dbAll("photos"), draws = await dbAll("draw");
+  const body = JSON.stringify({type: "koshi-data", version: 1, exported: new Date().toISOString(), state: S, photos, drawings: draws});
+  saveFile(new Blob([body], {type: "application/json"}), "枯死原因調査_" + stamp() + ".json");
+};
+$("dImp").onclick = () => $("impFile").click();
+$("impFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if(!f) return;
+  try{
+    const j = JSON.parse(await f.text());
+    if(j.type !== "koshi-data") throw new Error("このアプリのデータではありません");
+    const st = j.state || {};
+    const has = S.trees.length;
+    if(has && !confirm("いまのデータ（樹木 " + has + " 本）を、読み込むデータで置き換えますか？\n（置き換えると、いまの入力と写真は消えます。先にバックアップを書き出しておくと安心です）")) return;
+    await dbClear("photos"); await dbClear("draw"); dwImgCache = {};
+    for(const p of j.photos || []) await dbPut("photos", p.id, p);
+    for(const d of j.drawings || []) await dbPut("draw", d.id, {id: d.id, data: d.data});
+    S = Object.assign(blank(), st);
+    S.case = Object.assign(blank().case, st.case || {});
+    S.rep = Object.assign(blank().rep, st.rep || {});
+    S.drawings = (st.drawings || []).map(d => ({id: d.id, name: d.name, w: d.w, h: d.h}));
+    save(); dwCur = null; zoom = 0;
+    toast("読み込みました：樹木 " + S.trees.length + " 本・図面 " + S.drawings.length + " 枚・写真 " + (j.photos || []).length + " 枚");
+    show("pgCase");
+  }catch(err){ alert("読み込めませんでした\n" + err.message); }
+});
+$("dCsv").onclick = () => {
+  const head = ["番号", "図面番号", "状態", "場所", "樹高m", "幹周cm", "土壌硬度mm", "緯度", "経度"].concat(QS.map(q => q.q)).concat(["推定される原因", "所見", "メモ", "写真枚数"]);
+  const rows = S.trees.map(t => [t.no, t.zu, ST[t.st] || "", t.loc, t.h, t.c, t.hard, t.gps ? t.gps.lat : "", t.gps ? t.gps.lng : ""]
+    .concat(QS.map(q => { const o = optOf(q.k, (t.ans || {})[q.k]); return o ? o[1] : ""; }))
+    .concat([topCause(t) ? CAUSES[topCause(t)].name : "", findingsOf(t).join("、"), t.memo, (t.photos || []).length]));
+  const csv = "﻿" + [head].concat(rows).map(r => r.map(v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+  saveFile(new Blob([csv], {type: "text/csv"}), "枯死原因調査_一覧_" + stamp() + ".csv");
+};
+$("dClear").onclick = async () => {
+  if(!confirm("このiPadの調査データ（樹木・写真・図面）をすべて消しますか？元に戻せません。")) return;
+  if(!confirm("本当に消しますか？")) return;
+  await dbClear("photos"); await dbClear("draw"); dwImgCache = {};
+  S = blank(); save(); show("pgCase"); toast("すべて消しました");
+};
+
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+show("pgCase");
+</script>
+</body>
+</html>
