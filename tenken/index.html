@@ -187,6 +187,17 @@ table.sum td.memoCell.cut{color:var(--ng-tx);font-weight:600}
 #issueBar .issueItem button.issueRev,#issueList .issueItem button.issueRev{border-radius:0 8px 8px 0 !important;border-left:none !important;background:#FFF7F7;color:var(--tx2);font-weight:400;font-size:12px;padding:6px 8px}
 /* 写真ZIPの書き出し（iPadは1個ずつボタンを押して保存） */
 #zipDlg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:45;align-items:center;justify-content:center;padding:16px}
+/* ヤシ類の点検（gj-v73〜。ワシントニアモドキ診断ナレッジ P1〜P10） */
+#palmBox{display:none;background:#F3F8EE;border:1px solid #CFE3BF;border-radius:10px;padding:8px 10px;margin:10px 0 6px}
+body.palm:not(.noTree) #palmBox{display:block}
+#palmBox .sec{margin-top:0}
+#palmList{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
+#palmList button{font-size:14px;line-height:1.35;text-align:left;padding:9px 10px;border-radius:9px;border:1px solid #B9D3A5;background:#fff;color:var(--tx);font-family:inherit;min-height:44px}
+#palmList button b{color:#3B6D11;margin-right:4px}
+#palmList button.on{background:#3B6D11;border-color:#3B6D11;color:#fff}
+#palmList button.on b{color:#fff}
+#palmList button small{display:block;font-size:11px;opacity:.75}
+#palmNote{font-size:12px;margin:6px 0 0}
 /* 削除した写真（gj-v72〜） */
 #trashDlg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:46;align-items:center;justify-content:center;padding:16px}
 #trashDlg.show{display:flex}
@@ -293,7 +304,7 @@ table.sum td.memoCell.cut{color:var(--ng-tx);font-weight:600}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v43</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v44</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -471,6 +482,12 @@ table.sum td.memoCell.cut{color:var(--ng-tx);font-weight:600}
       <p id="kabuNote"></p>
     </div>
 
+    <div id="palmBox">
+      <p class="sec">🌴 ヤシ類の点検（P1〜P10） <small>当てはまるものをタップ。①〜③の○と特記事項の文が入ります</small></p>
+      <div id="palmList"></div>
+      <p class="note" id="palmNote">ヤシ類は傷がふさがらず（巻き込みで評価しない）、頂部の芽が唯一の成長点です。新葉の欠落（P1）・根元のキノコ（P7）は詳しい調査（外観診断）へ。
+        機器診断（レジストグラフ・引張試験）の数値では健全度を判定しません。</p>
+    </div>
     <p class="sec">①維持管理上の問題 <small>タップで異常○</small></p>
     <div class="grid2" id="g1"></div>
     <p class="sec">②活力点検</p>
@@ -787,7 +804,64 @@ function dropLevel(i){
   memoPut(autoTxt[i], "");
   delete lv[i]; delete autoTxt[i]; delete alt[i];
 }
-function resetLevels(){ lv = {}; autoTxt = {}; alt = {}; bassai = false; hangare = false; }
+function resetLevels(){ lv = {}; autoTxt = {}; alt = {}; bassai = false; hangare = false; palm = {}; }
+/* ================= ヤシ類の点検（gj-v73〜） =================
+   樹種がヤシ類のときだけ出す。ワシントニアモドキ診断ナレッジ（樹木医 三宅、2026-11）の P1〜P10。
+   当てはまる項目を押すと、対応する①〜③の項目に○（程度も）を付け、特記事項にヤシ類用の文を入れる。
+   記録には palm:[P1,…] を残し、CSV の「ヤシ類点検」列でハブに渡す（点検表のヤシ類の個別シートに使う） */
+function isPalm(sp){ return /ヤシ|ワシントニア|パーム|シュロ/.test(String(sp || "")); }
+const PALM = [
+  {k: "P1", label: "頂部の新葉の欠落・折れ", item: "葉の状態", lv: "B", txt: "頂部の新葉が欠落・折れて垂れている（ヤシオオオサゾウムシの食害・頂芽の腐れの疑い）。詳しい調査が必要。"},
+  {k: "P2", label: "枯れ葉の垂れ下がり（スカート）", item: "その他（維持管理）", lv: "B", txt: "枯れ葉が垂れ下がり、強風で歩道・車道に落ちるおそれがある。枯れ葉の剪定が必要。"},
+  {k: "P3", label: "幹のくびれ・頂部直下の細り", item: "その他（樹木の異常）", lv: "B", txt: "幹に部分的なくびれ（砂時計状）または頂部直下の細り（ペンシリング）があり、構造上の弱点となるおそれ。"},
+  {k: "P4", label: "幹が細い・葉柄や節間が長い", item: "その他（樹木の異常）", lv: "A", txt: "幹が細く葉柄・節間が長い個体で、強風時の幹折れに注意が必要（経過観察）。"},
+  {k: "P5", label: "幹の傷（スパイク痕・釘穴・衝突・刈払機）", item: "樹皮枯死・欠損・腐朽", lv: "A", txt: "幹に傷があり、幹腐れ（シーラビオプシス）の侵入口となるおそれ。傷を作らないよう注意（経過観察）。"},
+  {k: "P6", label: "幹の縦割れ", item: "樹皮枯死・欠損・腐朽", lv: "B", txt: "幹に縦割れがある。詳しい調査が必要。"},
+  {k: "P7", label: "根元の硬い棚状のキノコ", item: "キノコの有無", lv: "B", txt: "根元（地際〜1.5m）に硬い棚状のキノコがあり、根株腐朽（ガノデルマ）の疑い。詳しい調査が必要。"},
+  {k: "P8", label: "根元の浮き・狭い植桝・固い土", item: "その他（維持管理）", lv: "B", txt: "根元の浮き・植桝の狭さ・土壌の固結がみられ、生育基盤の改善が必要。"},
+  {k: "P9", label: "樹高が高い（20m級）", item: "", lv: "", txt: "樹高が高く（20m級）、強風時の影響が大きい。"},
+  {k: "P10", label: "周辺のヤシにゾウムシの被害", item: "病虫害（穿孔痕、フラス）", lv: "A", txt: "周辺のヤシ（カナリーヤシ等）にヤシオオオサゾウムシの被害がみられる（経過観察）。"},
+];
+let palm = {};                                // 入力中の木：当てはまるヤシ類の項目 {P1: 1, …}
+const LV_RANK = {A: 1, B: 2, C: 3};
+function palmIdx(p){ return p.item ? ITEMS.findIndex(it => it.csv === p.item) : -1; }
+/* ①〜③の項目 i に付けるべき程度（当てはまるヤシ類の項目のうち、いちばん重いもの）。無ければ "" */
+function palmLevelOf(i){
+  let best = "";
+  PALM.forEach(p => { if(palm[p.k] && palmIdx(p) === i && p.lv && (LV_RANK[p.lv] || 0) > (LV_RANK[best] || 0)) best = p.lv; });
+  return best;
+}
+function togglePalm(k){
+  const p = PALM.find(x => x.k === k); if(!p) return;
+  const on = !palm[k];
+  if(on) palm[k] = 1; else delete palm[k];
+  memoPut(on ? "" : p.txt, on ? p.txt : "");
+  const i = palmIdx(p);
+  if(i >= 0){
+    const b = document.querySelector('.itm[data-i="' + i + '"]');
+    const need = palmLevelOf(i);
+    if(need){
+      if(!b.classList.contains("on")){ b.classList.add("on"); lv[i] = need; }
+      else if((LV_RANK[need] || 0) > (LV_RANK[lv[i]] || 0)) lv[i] = need;
+    } else if(!on && b.classList.contains("on") && !autoTxt[i]){
+      // ヤシ類の項目だけで付けた○（標準の文が入っていない）は外す
+      b.classList.remove("on"); delete lv[i]; delete alt[i];
+    }
+  }
+  calc();
+}
+function renderPalm(){
+  const show = isPalm($("sp").value);
+  document.body.classList.toggle("palm", show);
+  if(!show) return;
+  const box = $("palmList");
+  if(!box.children.length){
+    box.innerHTML = PALM.map(p => '<button type="button" data-k="' + p.k + '"><b>' + p.k + '</b>' + esc(p.label) +
+      '<small>' + (p.item ? "→ " + esc(p.item.replace(/（(維持管理|樹木の異常)）/, "（$1）")) + (p.lv ? "　" + p.lv : "") : "→ 特記事項のみ") + '</small></button>').join("");
+    box.querySelectorAll("button").forEach(b => b.onclick = () => togglePalm(b.dataset.k));
+  }
+  box.querySelectorAll("button").forEach(b => b.classList.toggle("on", !!palm[b.dataset.k]));
+}
 /* 要伐採の切り替え。特記事項に「伐採が必要。」を足す／消す */
 function setBassai(on){
   if(!!on === bassai) return;
@@ -1612,6 +1686,7 @@ function showListItem(i, noGuard){
   if(it.zumen) $("zumen").value = it.zumen;
   if(it.city) $("city").value = it.city;
   if(it.town) $("town").value = it.town;
+  renderPalm();          // 樹種がヤシ類ならヤシ類の点検を出す
   $("tnoNote").textContent = "リスト " + (i+1) + " / " + st.items.length + " 本目"
     + (saved ? "（保存済み。直して上書きできます）" : "");
   $("tnoNote").className = "note";
@@ -1887,6 +1962,7 @@ const NO_TREE = ["空桝", "桝無し", "伐採済", "番号抹消"];
 function isNoTree(sp){ return NO_TREE.indexOf(String(sp || "").trim()) > -1; }
 
 function calc(){
+  renderPalm();
   const noTree = isNoTree($("sp").value);
   document.body.classList.toggle("noTree", noTree);
   $("karaBtn").classList.toggle("on", $("sp").value.trim() === "空桝");
@@ -2356,6 +2432,7 @@ function saveAndMove(move){
     autoTxt: Object.fromEntries(Object.entries(autoTxt).filter(([i]) => items[i] === "○")),
     bassai: bassai ? 1 : 0,
     hangare: (hangare && items[KARE_I] === "○") ? 1 : 0,
+    palm: isPalm($("sp").value) ? PALM.map(p => p.k).filter(k => palm[k]) : [],
     created: editingId ? (records.find(r => r.id === editingId) || {}).created || Date.now() : Date.now()
   };
   const wasEdit = !!editingId;
@@ -2467,6 +2544,7 @@ function startEdit(id, quiet){
   document.querySelectorAll(".itm").forEach(b => b.classList.toggle("on", r.items[+b.dataset.i] === "○"));
   lv = Object.assign({}, r.lv || {}); autoTxt = Object.assign({}, r.autoTxt || {}); alt = {};
   bassai = !!r.bassai; hangare = !!r.hangare;
+  palm = {}; (r.palm || []).forEach(k => palm[k] = 1);
   $("editBanner").style.display = "block"; $("editBanner").textContent = r.no + " を編集中（上書きされます）";
   $("saveHere").textContent = "上書き保存"; $("cancelEdit").style.display = "block";
   if(!quiet){
@@ -2583,13 +2661,14 @@ function buildCsv(key){
   const rr = records.filter(r => (r.office + "|" + r.route) === key).sort((a,b) => a.created - b.created);
   if(!rr.length) return null;
   const head = ["点検事務所","路線名","図面番号","樹木番号","補助番号","樹木名","幹周り(cm)","前回幹周り(cm)","市名","町名","点検日時","点検者",
-    ...ITEMS.map(i => i.csv), "特記事項","判定","写真枚数","要伐採","要経過観察","半枯れ","記録番号","黒板文字訂正","写真ファイル"];
+    ...ITEMS.map(i => i.csv), "特記事項","判定","写真枚数","要伐採","要経過観察","半枯れ","記録番号","黒板文字訂正","写真ファイル","ヤシ類点検"];
   const rows = rr.map(r => [r.office, r.route, r.zumen || "",
     (r.masu != null && r.masu !== "") ? r.masu : splitHojo(r.no).base,
     (r.hojo != null && r.hojo !== "") ? r.hojo : splitHojo(r.no).hojo,
     r.sp, r.girth || "", r.girthPrev || "", r.city || "", r.town || "",
     (r.dt || "").replace("T"," "), settings.inspector, ...ITEMS.map((_, i) => r.items[i] || ""), csvMemo(r), judgeOf(r.items, r.sp, r.lv, r.bassai, r.hangare), photosOf(r.items, r.sp), r.bassai ? "○" : "",
-    judgeOf(r.items, r.sp, r.lv, r.bassai, r.hangare) === JUDGE_OBS ? "○" : "", r.hangare ? "○" : "", r.no, boardFix(r), pdb ? photosFor(r.office + "|" + r.route, r.no).map(m => m.filename).sort().join("・") : ""]
+    judgeOf(r.items, r.sp, r.lv, r.bassai, r.hangare) === JUDGE_OBS ? "○" : "", r.hangare ? "○" : "", r.no, boardFix(r), pdb ? photosFor(r.office + "|" + r.route, r.no).map(m => m.filename).sort().join("・") : "",
+    (r.palm || []).map(k => { const p = PALM.find(x => x.k === k); return p ? k + " " + p.label : k; }).join("、")]
     .map(csvField).join(","));
   const csv = "\uFEFF" + [head.map(csvField).join(","), ...rows].join("\r\n");
   const d = new Date();
