@@ -68,7 +68,12 @@ body.zOn #zCard{display:block}
 .ztag.zcurtag{color:#185FA5;z-index:2;box-shadow:0 0 0 1px #185FA5}
 .zlead{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .zlead line{stroke:#7a2a00;stroke-width:1;opacity:.75}
-#zLegend{position:absolute;left:6px;bottom:6px;background:rgba(255,255,255,.9);border-radius:8px;padding:4px 8px;font-size:11px;line-height:1.6;pointer-events:none}
+#zLegend{position:absolute;left:6px;bottom:6px;right:6px;width:fit-content;background:rgba(255,255,255,.92);border-radius:8px;padding:4px 8px;font-size:12px;line-height:1.9;z-index:5}
+#zLegend:empty{display:none}
+#zLegend .lg{cursor:pointer;white-space:nowrap;border-radius:5px;padding:2px 0}
+#zLegend .lg:active{background:rgba(0,0,0,.08)}
+#zLegend .lg.off{opacity:.35;text-decoration:line-through}
+#zLegend .lgAll{margin-left:10px;color:#185FA5;font-weight:700;text-decoration:underline;cursor:pointer;white-space:nowrap}
 #zLegend i{display:inline-block;width:11px;height:11px;border-radius:50%;border:2px solid;vertical-align:-1px;margin:0 3px 0 8px}
 #zLegend i:first-child{margin-left:0}
 #zEmpty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;color:#6b6a64;font-size:13px;padding:20px}
@@ -183,6 +188,16 @@ let dz = "";           // 表示中の図面番号
 let imgUrl = "";
 let idxOf = new Map(); // "図面|桝|補助" → リストの何番目か
 const opt = Object.assign({hide: false, noInp: false}, load("gj_zopt", {}));
+/* 凡例で隠したもの（opt.lgHide。gj-v72〜）。"s_"＋状態（s_＝未点検 s_ok s_warn s_ng s_obs s_none）・unsure・inc・cut */
+function lgHidden(k){ return !!(opt.lgHide && opt.lgHide[k]); }
+/* 印を出すか：区分を隠していても、出している要伐採の札がある木・いま選んでいる木は出す */
+function markShown(s, p, rec, keep){
+  if(keep) return true;
+  if(rec && rec.bassai && !lgHidden("cut")) return true;
+  if(lgHidden("s_" + s)) return false;
+  if(p.u && !p.moved && lgHidden("unsure")) return false;
+  return true;
+}
 
 function nz(z){ z = String(z == null ? "" : z).trim(); return /^\d+$/.test(z) ? String(parseInt(z, 10)) : z; }
 function keyOf(z, m, h){ return nz(z) + "|" + String(m || "").trim() + "|" + String(h || "").trim(); }
@@ -424,14 +439,15 @@ function renderMarks(){
     q = {x: q.x + n * (d * 0.75), y: q.y};
     if(q.x < -40 || q.y < -40 || q.x > vs.w + 40 || q.y > vs.h + 40) return;
     const isCur = i === cur && !fixing && !addMode && !mvMode, isSel = !!(fixSel && fixSel.k === p.k) || !!(mvSel && mvSel.k === p.k);
-    const isInc = incNos.has(st.items[i].no);
+    if(!markShown(s, p, done.get(st.items[i].no), isCur || isSel || fixing || mvMode)) return;
+    const isInc = incNos.has(st.items[i].no) && !lgHidden("inc");
     const dd = (isCur || isSel) ? d + 8 : d;
     obst.push({x: q.x, y: q.y, r: dd / 2});
     html += '<div class="zmk ' + s + (isCur ? " cur" : "") + (isSel ? " sel" : "") + (p.moved ? " moved" : "") +
             (p.added ? " added" : "") + (p.u && !p.moved ? " unsure" : "") + (isInc ? " inc" : "") +
             '" style="width:' + dd + 'px;height:' + dd + 'px;transform:translate(' + (q.x - dd / 2) + 'px,' + (q.y - dd / 2) + 'px)"></div>';
     const rec = done.get(st.items[i].no);
-    if(rec && rec.bassai){
+    if(rec && rec.bassai && !lgHidden("cut")){
       const tx = q.x - dd * 0.36, ty = q.y - dd * 0.36;      // 矢印の先＝印の左上のふち
       const L = CUT_LEAD;       // 引き出し線の長さ（斜め45°、縦横それぞれ L px）
       html += '<div class="zcut" style="transform:translate(' + (tx - L) + 'px,' + (ty - L) + 'px) translate(-100%,-100%)"><span>要伐採</span>' +
@@ -464,17 +480,33 @@ function renderMarks(){
   }
   box.innerHTML = html;
   updDelAdd();
+  // 凡例：項目を押すと図面での表示・非表示を切り替える（gj-v72〜。設定はこのiPadに残る）
+  const lg = (k, icon, label) => '<span class="lg' + (lgHidden(k) ? " off" : "") + '" data-h="' + k + '">' + icon + label + '</span>';
+  const anyOff = Object.keys(opt.lgHide || {}).some(k => opt.lgHide[k]);
   $z("zLegend").innerHTML =
-    '<i style="border-color:#E07B00"></i>未点検 ' + cnt[""] +
-    '<i style="border-color:#3B6D11;background:rgba(59,109,17,.45)"></i>良好 ' + cnt.ok +
-    '<i style="border-color:#B07A00;background:rgba(240,190,40,.65)"></i>維持管理 ' + cnt.warn +
-    '<i style="border-color:#C62828;background:rgba(198,40,40,.55)"></i>要外観 ' + cnt.ng +
-    '<i style="border-color:#6A3D9A;background:rgba(106,61,154,.45)"></i>要経過観察 ' + cnt.obs +
-    (cnt.none ? '<i style="border-color:#555;background:rgba(80,80,80,.45)"></i>空桝等 ' + cnt.none : "") +
-    (cnt.u ? '<i style="border-color:#E07B00;border-style:dashed"></i>位置未確定 ' + cnt.u : "") +
-    (incNos.size ? '<i style="border-color:#E07B00;box-shadow:0 0 0 2px #fff,0 0 0 4px #D32F2F"></i>要確認 ' + incNos.size : "") +
-    (cnt.cut ? '<b style="margin-left:8px;color:#fff;background:#C62828;border-radius:3px;padding:0 4px">要伐採</b> ' + cnt.cut : "");
+    lg("s_", '<i style="border-color:#E07B00"></i>', "未点検 " + cnt[""]) +
+    lg("s_ok", '<i style="border-color:#3B6D11;background:rgba(59,109,17,.45)"></i>', "良好 " + cnt.ok) +
+    lg("s_warn", '<i style="border-color:#B07A00;background:rgba(240,190,40,.65)"></i>', "維持管理 " + cnt.warn) +
+    lg("s_ng", '<i style="border-color:#C62828;background:rgba(198,40,40,.55)"></i>', "要外観 " + cnt.ng) +
+    lg("s_obs", '<i style="border-color:#6A3D9A;background:rgba(106,61,154,.45)"></i>', "要経過観察 " + cnt.obs) +
+    (cnt.none ? lg("s_none", '<i style="border-color:#555;background:rgba(80,80,80,.45)"></i>', "空桝等 " + cnt.none) : "") +
+    (cnt.u ? lg("unsure", '<i style="border-color:#E07B00;border-style:dashed"></i>', "位置未確定 " + cnt.u) : "") +
+    (incNos.size ? lg("inc", '<i style="border-color:#E07B00;box-shadow:0 0 0 2px #fff,0 0 0 4px #D32F2F"></i>', "要確認 " + incNos.size) : "") +
+    (cnt.cut ? lg("cut", '<b style="margin-left:8px;color:#fff;background:#C62828;border-radius:3px;padding:0 4px">要伐採</b> ', String(cnt.cut)) : "") +
+    (anyOff ? '<span class="lgAll" data-h="*">すべて表示</span>' : "");
 }
+$z("zLegend").addEventListener("pointerdown", e => e.stopPropagation());   // 凡例を押しても図面は動かさない・木を選ばない
+$z("zLegend").addEventListener("click", e => {
+  e.stopPropagation();
+  const el = e.target.closest("[data-h]"); if(!el) return;
+  const k = el.dataset.h, wasOff = el.classList.contains("off");
+  opt.lgHide = opt.lgHide || {};
+  if(k === "*") opt.lgHide = {}; else opt.lgHide[k] = !opt.lgHide[k];
+  store("gj_zopt", opt);
+  renderMarks();
+  const name = el.textContent.replace(/\s*\d+$/, "").trim();
+  toast(k === "*" ? "図面の印をすべて表示しました" : name + (wasOff ? " を表示しました" : " を隠しました"));
+});
 
 /* 印・一覧・図面PDFに出す番号。「左27#2」（同じ桝の2本目）は「左27-2」、「左27#2」の補助番号1 は「左27-2-1」と書く
    （2026-11-14 ユーザー指示。前は「左27（2本目）」）。many … 同じ桝の樹木が並ぶ一覧（今は使わない） */
@@ -494,8 +526,10 @@ function treesNear(sx, sy){
   if(!R) return [];
   const d = markSize(), lim = Math.max(22, d * 0.9);
   const out = [], seen = new Map();
+  const st0 = listState(), done0 = recMap(routeRecords());
   posOnDrawing(dz).forEach(p => {
     const i = idxOf.get(p.k); if(i == null) return;
+    if(st0 && !fixing && !mvMode && !markShown(statusOf(i, done0), p, done0.get(st0.items[i].no), i === st0.idx)) return;
     const k = Math.round(p.x) + "," + Math.round(p.y);
     const n = seen.get(k) || 0; seen.set(k, n + 1);
     const q = toScreen(p.x, p.y);

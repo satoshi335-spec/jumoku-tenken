@@ -7,7 +7,7 @@
 (function (global) {
   "use strict";
 
-  var VERSION = 11;   // project.js を直したら1つ増やす（画面下に表示される）
+  var VERSION = 12;   // project.js を直したら1つ増やす（画面下に表示される）
   var KEY_P = "sys_projects", KEY_C = "sys_current";
 
   var TERM_PRESETS = {
@@ -108,7 +108,11 @@
     if (!document.getElementById("sysBarStyle")) {
       var st = document.createElement("style");
       st.id = "sysBarStyle";
-      st.textContent = "@media (display-mode: standalone){#sysBar{padding-left:max(92px, calc(env(safe-area-inset-left) + 12px))!important}}";
+      // ホーム画面から全画面で開くと、画面の上端は iPad の時刻・バッテリーの表示（ステータスバー）と重なる。
+      // バーの上にその分の余白を取り、すぐ下の見出しの余白（同じ分）は外す（v12、2026-11-30）
+      st.textContent = "#sysBar{padding-top:calc(env(safe-area-inset-top) + 7px)!important}" +
+        "#sysBar ~ header{padding-top:10px!important}" +
+        "@media (display-mode: standalone){#sysBar{padding-left:max(92px, calc(env(safe-area-inset-left) + 12px))!important}}";
       document.head.appendChild(st);
     }
     bar.style.cssText =

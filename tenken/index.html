@@ -187,6 +187,19 @@ table.sum td.memoCell.cut{color:var(--ng-tx);font-weight:600}
 #issueBar .issueItem button.issueRev,#issueList .issueItem button.issueRev{border-radius:0 8px 8px 0 !important;border-left:none !important;background:#FFF7F7;color:var(--tx2);font-weight:400;font-size:12px;padding:6px 8px}
 /* 写真ZIPの書き出し（iPadは1個ずつボタンを押して保存） */
 #zipDlg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:45;align-items:center;justify-content:center;padding:16px}
+/* 削除した写真（gj-v72〜） */
+#trashDlg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:46;align-items:center;justify-content:center;padding:16px}
+#trashDlg.show{display:flex}
+#trashBox{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:620px;max-height:90vh;overflow:auto}
+#trashBox h3{margin:0 0 6px;font-size:17px}
+#trashList h4{margin:14px 0 4px;font-size:14px}
+#trashList .jk{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line,#ddd);padding:6px 0}
+#trashList .jk img{width:128px;height:96px;object-fit:cover;border-radius:6px;background:#ddd;flex-shrink:0}
+#trashList .jk div{flex:1;font-size:13px;line-height:1.5}
+#trashList .jk button{font-size:14px;font-weight:700;padding:8px 14px;border-radius:8px;border:1px solid #1b6b5f;background:#1b6b5f;color:#fff;font-family:inherit}
+#phTrash{font-size:13px;margin:4px 0 0}
+#phTrash:empty{display:none}
+#phTrash a{color:#1b6b5f;font-weight:700}
 #zipDlg.show{display:flex}
 #zipBox{background:#fff;border-radius:14px;padding:16px;width:100%;max-width:520px;max-height:90vh;overflow:auto}
 #zipBox h3{margin:0 0 6px;font-size:17px}
@@ -280,7 +293,7 @@ table.sum td.memoCell.cut{color:var(--ng-tx);font-weight:600}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v42</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v43</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -321,6 +334,13 @@ table.sum td.memoCell.cut{color:var(--ng-tx);font-weight:600}
         <button type="button" class="miniBtn del" id="tcReset">初期値に戻す</button>
       </div>
       <div id="tcEdit"></div>
+    </div>
+  </details>
+  <details>
+    <summary>削除した写真を戻す</summary>
+    <div class="card">
+      <p class="note" style="margin-top:0">撮り直した・記録を削除した・番号を直して置き換わった写真は、30日間ここから戻せます。</p>
+      <button type="button" class="miniBtn pri" id="trashBtn">削除した写真の一覧を開く</button>
     </div>
   </details>
   <details>
@@ -477,6 +497,7 @@ table.sum td.memoCell.cut{color:var(--ng-tx);font-weight:600}
       <button type="button" class="pbtn" id="shot2" style="display:none">📷 被害部</button>
     </div>
     <div id="thumbs"></div>
+    <div id="phTrash"></div>
     <div id="saveRow">
       <button id="savePrev" class="btn nav" type="button">← 前の樹木</button>
       <button id="saveHere" class="btn" type="button">この樹木</button>
@@ -638,6 +659,14 @@ table.sum td.memoCell.cut{color:var(--ng-tx);font-weight:600}
   <p class="note" id="zipNote" style="margin:0 0 6px"></p>
   <div id="zipList"></div>
   <button type="button" class="btn" id="zipClose" style="margin-top:12px;background:#fff;border:1px solid var(--line);color:var(--tx2);min-height:44px;font-size:15px">閉じる</button>
+</div></div>
+<div id="trashDlg"><div id="trashBox">
+  <h3>削除した写真</h3>
+  <p class="note" style="margin:0 0 6px">撮り直し・記録の削除・番号の直しで消えた写真です（30日間）。［戻す］で元の番号の写真に戻ります（次の［写真ZIP］で送り直します）。</p>
+  <div id="trashOnly"></div>
+  <div id="trashList"></div>
+  <button type="button" class="miniBtn" id="trashEmpty" style="margin-top:14px">削除した写真をすべて完全に消す（空きを作る）</button>
+  <button type="button" class="btn" id="trashClose" style="margin-top:12px;background:#fff;border:1px solid var(--line);color:var(--tx2);min-height:44px;font-size:15px">閉じる</button>
 </div></div>
 <div id="toast" class="toast"></div>
 
@@ -1382,10 +1411,7 @@ async function moveTreeInfo(key, from, to){
 /* 写真の番号と名前を変える（同じ枠の写真が行き先にあれば、それは消して置き換える） */
 async function shMovePhotos(key, from, to){
   for(const m of photosFor(key, from)){
-    for(const o of photoMetas.filter(x => x.key === key && x.no === to && x.branch === m.branch)){
-      await preq(ptx("blobs","readwrite").delete(o.id)); await preq(ptx("meta","readwrite").delete(o.id));
-      photoMetas = photoMetas.filter(x => x !== o);
-    }
+    await trashMetas(photoMetas.filter(x => x.key === key && x.no === to && x.branch === m.branch), from + " の情報を " + to + " へ移して置き換え");
     if(!m.board) m.board = from;          // 黒板は撮ったときの番号のまま（仮の名前を通るときは、最初の番号が残る）
     m.no = to; m.filename = to + "_" + m.branch + ".jpeg";
     delete m.exp;                         // 新しい名前ではまだ事務所PCに送っていない（次の［写真ZIP］に入れる）
@@ -2604,12 +2630,8 @@ const ptx = (s,m) => pdb.transaction(s,m).objectStore(s);
 const preq = q => new Promise((res, rej)=>{ q.onsuccess = ()=>res(q.result); q.onerror = ()=>rej(q.error); });
 function photosFor(key, no){ return photoMetas.filter(m => m.key === key && m.no === no); }
 async function addPhotoBlob(key, no, branch, blob){
-  // 同じ枠（全体/被害部）は撮り直しで置き換え
-  for(const o of photoMetas.filter(m => m.key === key && m.no === no && m.branch === branch)){
-    await preq(ptx("blobs","readwrite").delete(o.id));
-    await preq(ptx("meta","readwrite").delete(o.id));
-  }
-  photoMetas = photoMetas.filter(m => !(m.key === key && m.no === no && m.branch === branch));
+  // 同じ枠（全体/被害部）は撮り直しで置き換え（前の写真は「削除した写真」へ。30日間戻せる）
+  await trashMetas(photoMetas.filter(m => m.key === key && m.no === no && m.branch === branch), "撮り直し");
   const id = await preq(ptx("blobs","readwrite").add({blob}));
   const meta = {id, key, no, branch, filename: no + "_" + branch + ".jpeg", ts: Date.now(), size: blob.size, board: no};   // board＝写真の黒板の番号
   await preq(ptx("meta","readwrite").put(meta));
@@ -2621,10 +2643,7 @@ async function renameRecPhotos(key, from, to){
   if(!pdb) return;
   const ms = photosFor(key, from);
   for(const m of ms){
-    for(const o of photoMetas.filter(x => x.key === key && x.no === to && x.branch === m.branch)){
-      await preq(ptx("blobs","readwrite").delete(o.id)); await preq(ptx("meta","readwrite").delete(o.id));
-      photoMetas = photoMetas.filter(x => x !== o);
-    }
+    await trashMetas(photoMetas.filter(x => x.key === key && x.no === to && x.branch === m.branch), from + " の番号を " + to + " に直して置き換え");
     if(!m.board) m.board = from;          // 黒板は撮ったときの番号のまま（点検表に「黒板文字訂正」を書くため）
     m.no = to; m.filename = to + "_" + m.branch + ".jpeg";
     delete m.exp;                         // 新しい名前ではまだ事務所PCに送っていない（次の［写真ZIP］に入れる）
@@ -2635,12 +2654,86 @@ async function renameRecPhotos(key, from, to){
   thumbKey = ""; updatePhotoButtons();
   if(ms.length) toast("写真 " + ms.length + " 枚も " + to + " の名前にしました");
 }
-async function deletePhotosOf(key, no){
-  for(const m of photosFor(key, no)){
-    await preq(ptx("blobs","readwrite").delete(m.id));
-    await preq(ptx("meta","readwrite").delete(m.id));
+async function deletePhotosOf(key, no, why){
+  await trashMetas(photosFor(key, no), why || "記録の削除・未点検に戻す");
+}
+/* ================= 削除した写真（gj-v72〜。長野公園アプリ v39 と同じ考え方） =================
+   写真を消すときは、写真の本体（IndexedDB の blobs）を30日間残し、一覧（localStorage gj_ptrash）から戻せるようにする。
+   戻した写真は「まだ送っていない写真」にして、次の［写真ZIP］で送り直す（事務所PCでは新しいZIPの写真が上書きする）。
+   路線の記録をまとめて消すとき（deletePhotosOfKey）だけは完全に消す */
+const TRASH_DAYS = 30;
+let photoTrash = load("gj_ptrash", []);
+function saveTrash(){ store("gj_ptrash", photoTrash); updTrashLink(); }
+async function trashMetas(ms, why){
+  if(!ms.length) return;
+  const now = Date.now(), ids = new Set(ms.map(m => m.id));
+  for(const m of ms){
+    try{ await preq(ptx("meta","readwrite").delete(m.id)); }catch(_){}
+    photoTrash.push(Object.assign({}, m, {del: now, why: why || "削除"}));
   }
-  photoMetas = photoMetas.filter(m => !(m.key === key && m.no === no));
+  photoMetas = photoMetas.filter(m => !ids.has(m.id));
+  thumbKey = "";
+  saveTrash();
+}
+async function purgeTrash(){
+  const lim = Date.now() - TRASH_DAYS * 864e5, old = photoTrash.filter(m => (m.del || 0) < lim);
+  if(!old.length) return;
+  for(const m of old){ try{ await preq(ptx("blobs","readwrite").delete(m.id)); }catch(_){} }
+  photoTrash = photoTrash.filter(m => !old.includes(m)); saveTrash();
+}
+function updTrashLink(){
+  const b = $("trashBtn"); if(b) b.textContent = "削除した写真の一覧を開く" + (photoTrash.length ? "（" + photoTrash.length + "枚）" : "");
+  const box = $("phTrash"); if(!box) return;
+  const no = fullNo(), key = routeKey();
+  const n = no ? photoTrash.filter(m => m.key === key && m.no === no).length : 0;
+  box.innerHTML = n ? '<a href="#">↩ この樹木の削除した写真 ' + n + " 枚（戻す）</a>" : "";
+  if(n) box.querySelector("a").onclick = e => { e.preventDefault(); openTrash(key, no); };
+}
+async function restoreTrash(m){
+  const cur = photoMetas.filter(x => x.key === m.key && x.no === m.no && x.branch === m.branch);
+  if(cur.length){
+    if(!confirm(m.no + " の" + (BR_TXT[m.branch] || "") + "写真がいまあります。戻す写真と入れ替えますか？\n（いまの写真は「削除した写真」へ移ります）")) return false;
+    await trashMetas(cur, "戻した写真と入れ替え");
+  }
+  const p = Object.assign({}, m);
+  delete p.del; delete p.why; delete p.exp;          // 送り直す（次の［写真ZIP］に入れる）
+  p.filename = p.no + "_" + p.branch + ".jpeg";
+  await preq(ptx("meta","readwrite").put(p));
+  photoMetas.push(p);
+  photoTrash = photoTrash.filter(x => x.id !== m.id); saveTrash();
+  thumbKey = ""; updatePhotoButtons(); renderSummary();
+  if(window.SysZumen && SysZumen.sync) SysZumen.sync();
+  const hasRec = records.some(r => (r.office + "|" + r.route) === p.key && r.no === p.no);
+  toast(p.no + " の" + (BR_TXT[p.branch] || "") + "写真を戻しました" + (hasRec ? "" : "（この番号の点検記録はありません。記録を入れて保存してください）"));
+  return true;
+}
+let trashUrls = [], trashFilter = null;
+async function openTrash(key, no){
+  trashFilter = key && no ? {key, no} : null;
+  trashUrls.forEach(u => URL.revokeObjectURL(u)); trashUrls = [];
+  const ps = photoTrash.filter(m => !trashFilter || (m.key === trashFilter.key && m.no === trashFilter.no)).sort((a, b) => (b.del || 0) - (a.del || 0));
+  $("trashOnly").innerHTML = trashFilter ? '<p class="note"><b>' + esc(no) + '</b> の写真だけ表示しています　<a href="#" id="trashAll">すべて表示（' + photoTrash.length + "枚）</a></p>" : "";
+  if(trashFilter) $("trashAll").onclick = e => { e.preventDefault(); openTrash(); };
+  const box = $("trashList");
+  if(!ps.length) box.innerHTML = '<p class="note">削除した写真はありません</p>';
+  else {
+    let h = "", day = "";
+    ps.forEach((m, i) => {
+      const dt = new Date(m.del || 0), dd = dt.getFullYear() + "." + (dt.getMonth() + 1) + "." + dt.getDate();
+      if(dd !== day){ day = dd; h += "<h4>" + dd + " に削除</h4>"; }
+      h += '<div class="jk" data-i="' + i + '"><img alt=""><div><b>' + esc(m.no) + "</b>　" + (BR_TXT[m.branch] || "") +
+           '<br><span style="color:#666">' + esc(String(m.key).replace("|", "／")) + "</span><br>" +
+           String(dt.getHours()).padStart(2, "0") + ":" + String(dt.getMinutes()).padStart(2, "0") + "　" + esc(m.why || "削除") +
+           (m.exp ? '<br><span style="color:#888">事務所PCに送ってあった写真</span>' : "") + "</div><button>戻す</button></div>";
+    });
+    box.innerHTML = h;
+    box.querySelectorAll(".jk").forEach(el => {
+      const m = ps[+el.dataset.i];
+      getPhotoBlob(m.id).then(b => { const u = URL.createObjectURL(b); trashUrls.push(u); el.querySelector("img").src = u; }).catch(() => {});
+      el.querySelector("button").onclick = async () => { if(await restoreTrash(m)) openTrash(trashFilter && trashFilter.key, trashFilter && trashFilter.no); };
+    });
+  }
+  $("trashDlg").classList.add("show");
 }
 async function deletePhotosOfKey(key){
   for(const m of photoMetas.filter(m => m.key === key)){
@@ -2672,6 +2765,7 @@ function updatePhotoButtons(){
   $("photoHint").style.color = ps.length >= req ? "var(--ok-tx)" : "var(--ng-tx)";
   $("photoHint").style.fontWeight = "600";
   renderThumbs(no, key, ps);
+  updTrashLink();
   try{ renderRecheck(); }catch(_){}
 }
 /* ---- 撮った写真の見本と、画面いっぱいの表示（common/photoview.js） ---- */
@@ -3363,7 +3457,16 @@ openPdb().then(async db=>{
   pdb = db;
   photoMetas = await preq(ptx("meta","readonly").getAll()) || [];
   updatePhotoButtons(); renderSummary();
+  purgeTrash().catch(() => {}); updTrashLink();
 });
+$("trashBtn").onclick = () => openTrash();
+$("trashClose").onclick = () => { $("trashDlg").classList.remove("show"); trashUrls.forEach(u => URL.revokeObjectURL(u)); trashUrls = []; };
+$("trashEmpty").onclick = async () => {
+  if(!photoTrash.length) return;
+  if(!confirm("削除した写真 " + photoTrash.length + " 枚を完全に消しますか？（戻せなくなります。iPad の空きを作るとき用）")) return;
+  for(const m of photoTrash){ try{ await preq(ptx("blobs","readwrite").delete(m.id)); }catch(_){} }
+  photoTrash = []; saveTrash(); openTrash();
+};
 if(navigator.storage && navigator.storage.persist) navigator.storage.persist();
 
 if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js"); }
