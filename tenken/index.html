@@ -187,6 +187,18 @@ table.sum td.memoCell.cut{color:var(--ng-tx);font-weight:600}
 #issueBar .issueItem button.issueRev,#issueList .issueItem button.issueRev{border-radius:0 8px 8px 0 !important;border-left:none !important;background:#FFF7F7;color:var(--tx2);font-weight:400;font-size:12px;padding:6px 8px}
 /* 写真ZIPの書き出し（iPadは1個ずつボタンを押して保存） */
 #zipDlg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:45;align-items:center;justify-content:center;padding:16px}
+/* 太枝枯れ・折れの太さ・長さ・本数（gj-v76〜。長野公園アプリと同じ） */
+#brBox{display:none;margin-top:10px;padding:7px 10px 9px;border:2px solid #E07B00;border-radius:10px;background:var(--warn-bg)}
+#brBox.show{display:block}
+#brBox .eh{font-size:13px;color:var(--warn-tx);font-weight:700;line-height:1.5}
+#brBox .eh b{color:var(--tx);font-size:15px}
+.edaRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:7px}
+.edaRow>span{font-size:14px;font-weight:700;min-width:62px}
+.edaRow input{width:72px;font-size:18px;padding:6px 7px;border:1px solid var(--line);border-radius:8px;text-align:right;font-family:inherit}
+.edaRow em{font-style:normal;font-size:13px;color:var(--tx2)}
+.edaChips{display:flex;gap:5px;flex-wrap:wrap}
+.edaChips button{min-width:40px;min-height:38px;padding:5px 10px;border-radius:8px;border:1px solid #E0B070;background:#fff;font-size:15px;font-family:inherit;color:var(--tx)}
+.edaChips button.on{background:#E07B00;border-color:#E07B00;color:#fff;font-weight:700}
 /* ヤシ類の点検（gj-v73〜。ワシントニアモドキ診断ナレッジ P1〜P10） */
 #palmBox{display:none;background:#F3F8EE;border:1px solid #CFE3BF;border-radius:10px;padding:8px 10px;margin:10px 0 6px}
 body.palm:not(.noTree) #palmBox{display:block}
@@ -304,7 +316,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v46</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v47</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -497,6 +509,11 @@ body.palm:not(.noTree) #palmBox{display:block}
     <div id="lvBox">
       <p class="lvHead">程度を選ぶと、その他特記事項に文が入ります（A＝軽度　B＝処置が必要　C＝緊急対応が必要）。✎で文を直すと次から使われます</p>
       <div id="lvList"></div>
+    </div>
+    <div id="brBox">
+      <div class="eh">太枝の枯れ・折れ：いちばん大きい枝の太さ・長さと、全部の本数　→ <b id="brTxt"></b></div>
+      <div class="edaRow"><span>種類</span><div class="edaChips" id="brKind"><button type="button" data-k="kare">枯れ枝</button><button type="button" data-k="ore">折れ枝</button></div></div>
+      <div id="brRows"></div>
     </div>
 
     <label class="lbl" style="margin-top:16px">その他特記事項<span id="memoAutoHint" style="color:var(--acc)"></span></label>
@@ -804,7 +821,57 @@ function dropLevel(i){
   memoPut(autoTxt[i], "");
   delete lv[i]; delete autoTxt[i]; delete alt[i];
 }
-function resetLevels(){ lv = {}; autoTxt = {}; alt = {}; bassai = false; hangare = false; palm = {}; }
+function resetLevels(){ lv = {}; autoTxt = {}; alt = {}; bassai = false; hangare = false; palm = {}; eda = {}; edaTxt = ""; }
+/* ================= 太枝枯れ・折れの太さ・長さ・本数（gj-v76〜。長野公園アプリの枯枝・折れ枝と同じ） =================
+   「太枝枯れ・折れ」を○にすると欄が出る。いちばん大きい枝の太さ×長さと、ほかの本数を特記事項に入れる：
+   枯れ枝・太さ15cm・長さ4m・全部で3本 → 「枯枝Φ15cm×4m他2本。」（値を変えると書き換え、○を外すと消す）
+   記録には eda（入れた値）と edaTxt（特記事項に入れた文） */
+const EDA_I = ITEMS.findIndex(it => it.csv === "太枝枯れ・折れ");
+const EDA_D = [3, 5, 8, 10, 15, 20, 30], EDA_L = [0.5, 1, 2, 3, 4, 5, 7, 10], EDA_N = [1, 2, 3, 4, 5, 10];
+const EDA_F = [["d", "太さ Φ", "cm", "decimal", EDA_D], ["l", "長さ", "m", "decimal", EDA_L], ["n", "本数", "本（全部で）", "numeric", EDA_N]];
+let eda = {}, edaTxt = "";
+const hanNum = v => String(v == null ? "" : v).replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[^\d.]/g, "");
+function edaText(e){
+  e = e || {};
+  const word = [e.kare ? "枯枝" : "", e.ore ? "折れ枝" : ""].filter(Boolean).join("・") || "枯枝";
+  const d = hanNum(e.d), l = hanNum(e.l), n = parseInt(hanNum(e.n)) || 0;
+  if(!d && !l) return n > 1 ? word + n + "本。" : "";
+  return word + (d ? "Φ" + d + "cm" : "") + (l ? (d ? "×" : "L") + l + "m" : "") + (n > 1 ? "他" + (n - 1) + "本" : "") + "。";
+}
+function edaOn(){ const b = document.querySelector('.itm[data-i="' + EDA_I + '"]'); return !!(b && b.classList.contains("on")) && !isNoTree($("sp").value); }
+/* 入れた値を特記事項に入れる（前に入れた文を置き換える） */
+function edaApply(){
+  const t = edaOn() ? edaText(eda) : "";
+  if(t !== edaTxt){ memoPut(edaTxt, t); edaTxt = t; memoFit(); }
+  renderBr();
+}
+/* 欄は最初に1回だけ作る（入力中に作り直すと文字が打てなくなる） */
+(function buildBr(){
+  $("brRows").innerHTML = EDA_F.map(([f, lab, unit, im]) => '<div class="edaRow"><span>' + lab + '</span><input data-f="' + f + '" inputmode="' + im +
+    '" autocomplete="off"><em>' + unit + '</em><div class="edaChips" data-f="' + f + '"></div></div>').join("");
+  $("brRows").querySelectorAll("input").forEach(inp => inp.addEventListener("input", () => { eda[inp.dataset.f] = hanNum(inp.value); edaApply(); }));
+  $("brKind").querySelectorAll("button").forEach(b => b.onclick = () => { eda[b.dataset.k] = eda[b.dataset.k] ? 0 : 1; edaApply(); });
+})();
+function renderBr(){
+  const on = edaOn();
+  $("brBox").classList.toggle("show", on);
+  if(!on){ if(edaTxt){ memoPut(edaTxt, ""); edaTxt = ""; memoFit(); } return; }
+  if(!eda.kare && !eda.ore) eda.kare = 1;
+  // ○を付け直したとき・記録を開いたとき：値があれば文を入れる
+  const t = edaText(eda);
+  if(t !== edaTxt){ memoPut(edaTxt, t); edaTxt = t; }
+  $("brKind").querySelectorAll("button").forEach(b => b.classList.toggle("on", !!eda[b.dataset.k]));
+  $("brRows").querySelectorAll("input").forEach(inp => { if(document.activeElement !== inp) inp.value = eda[inp.dataset.f] || ""; });
+  $("brTxt").textContent = t ? t.replace(/。$/, "") : "（太さ・長さ・本数を入れてください）";
+  EDA_F.forEach(([f, , , , list]) => {
+    const c = $("brRows").querySelector('.edaChips[data-f="' + f + '"]');
+    c.innerHTML = list.map(v => '<button type="button" class="' + (String(eda[f] || "") === String(v) ? "on" : "") + '">' + v + "</button>").join("");
+    c.querySelectorAll("button").forEach(btn => btn.onclick = () => {
+      eda[f] = String(eda[f] || "") === btn.textContent ? "" : btn.textContent;
+      edaApply();
+    });
+  });
+}
 /* ================= ヤシ類の点検（gj-v73〜） =================
    樹種がヤシ類のときだけ出す。ワシントニアモドキ診断ナレッジ（樹木医 三宅、2026-11）の P1〜P10。
    当てはまる項目を押すと、対応する①〜③の項目に○（程度も）を付け、特記事項にヤシ類用の文を入れる。
@@ -1978,6 +2045,7 @@ function isNoTree(sp){ return NO_TREE.indexOf(String(sp || "").trim()) > -1; }
 
 function calc(){
   renderPalm();
+  try{ renderBr(); }catch(_){}
   const noTree = isNoTree($("sp").value);
   document.body.classList.toggle("noTree", noTree);
   $("karaBtn").classList.toggle("on", $("sp").value.trim() === "空桝");
@@ -2448,6 +2516,8 @@ function saveAndMove(move){
     bassai: bassai ? 1 : 0,
     hangare: (hangare && items[KARE_I] === "○") ? 1 : 0,
     palm: isPalm($("sp").value) ? PALM.map(p => p.k).filter(k => palm[k]) : [],
+    eda: items[EDA_I] === "○" ? Object.assign({}, eda) : null,
+    edaTxt: items[EDA_I] === "○" ? edaTxt : "",
     created: editingId ? (records.find(r => r.id === editingId) || {}).created || Date.now() : Date.now()
   };
   const wasEdit = !!editingId;
@@ -2560,6 +2630,7 @@ function startEdit(id, quiet){
   lv = Object.assign({}, r.lv || {}); autoTxt = Object.assign({}, r.autoTxt || {}); alt = {};
   bassai = !!r.bassai; hangare = !!r.hangare;
   palm = {}; (r.palm || []).forEach(k => palm[k] = 1);
+  eda = Object.assign({}, r.eda || {}); edaTxt = r.edaTxt || "";
   $("editBanner").style.display = "block"; $("editBanner").textContent = r.no + " を編集中（上書きされます）";
   $("saveHere").textContent = "上書き保存"; $("cancelEdit").style.display = "block";
   if(!quiet){
