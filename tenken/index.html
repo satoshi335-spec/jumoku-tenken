@@ -304,7 +304,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v45</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v46</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -3559,6 +3559,24 @@ $("dt").value = nowStr();
 routeChanged(); calc(); girthWarnUpd();
 setTimeout(()=>{ markClean(); guardOn = true; }, 800);   // 起動時の状態を「保存済み」とみなしてから、保存し忘れの確認を始める
 if(!settings.inspector || !$("office").value || !$("route").value) $("setPanel").open = true;
+/* gj-v75：同じ番号が別の図面にもある路線（番号に図面番号を付けた路線＝鳳土木など）で、v74 より前は保存のときに
+   前回幹周が別の図面の同じ番号の樹木の値になることがあった。記録の前回幹周を、リストのその樹木の値に戻す */
+(function fixPrevGirth(){
+  let n = 0;
+  for(const key in imports){
+    const st = imports[key];
+    if(!st || !st.zumenKey || !st.items) continue;
+    const byNo = new Map(st.items.map(it => [it.no, it]));
+    records.forEach(r => {
+      if((r.office + "|" + r.route) !== key) return;
+      const it = byNo.get(r.listNo || r.no);
+      if(!it || it.added) return;
+      const g = String(it.girth || "");
+      if(String(r.girthPrev || "") !== g){ r.girthPrev = g; n++; }
+    });
+  }
+  if(n){ store("gj_records", records); setTimeout(() => toast("前回幹周を " + n + " 本直しました（別の図面の同じ番号の樹木の値が入っていた記録）"), 1500); }
+})();
 openPdb().then(async db=>{
   pdb = db;
   photoMetas = await preq(ptx("meta","readonly").getAll()) || [];
