@@ -265,7 +265,7 @@ tr.need td{background:var(--pur-bg)}
 #camBoard .k{display:flex;border-bottom:1px solid #fff;font-size:12px}
 #camBoard .k span{padding:3px 5px;border-right:1px solid #fff;white-space:nowrap}
 #camBoard .k em{font-style:normal;padding:3px 5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#camBoard .b{text-align:center;padding:6px 4px;font-weight:600;line-height:1.3;font-size:18px}
+#camBoard .b{text-align:center;padding:6px 4px;font-weight:600;line-height:1.3;font-size:18px;white-space:nowrap;overflow:hidden}
 #camBot{display:flex;align-items:center;justify-content:center;gap:18px;padding:10px 10px calc(env(safe-area-inset-bottom) + 12px)}
 #camShutter{width:74px;height:74px;border-radius:50%;border:5px solid #fff;background:#FF2D55}
 #camBot button.s{background:rgba(255,255,255,.2);color:#fff;border:none;border-radius:8px;padding:10px 12px;font-size:14px}
@@ -324,6 +324,7 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
 .edaRow em{font-style:normal;font-size:13px;color:var(--tx2)}
 .edaRow .chips{margin-top:0}
 .edaRow .chips button{padding:5px 9px}
+#br_tk .kind button{font-size:14px;padding:6px 12px}
 /* 入力漏れ */
 #missBar{display:none;margin:0;padding:6px 9px;border:2px solid var(--ng);border-radius:10px;background:var(--ng-bg);font-size:13px;color:var(--ng);font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.15);max-height:40vh;overflow:auto}
 #missBar.show{display:block}
@@ -481,6 +482,7 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
       <div class="tmRow"><span id="ageTxt2"></span></div>
       <div id="tkItems"></div>
       <div id="lvBox"><p class="lvHead">○にした項目の程度（A 軽度・B 処置が必要・C 緊急対応）。選ぶと特記事項に文が入ります</p><div id="lvList"></div></div>
+      <div class="brBox" id="br_tk"></div>
       <div class="lbl">その他特記事項（異常の位置・内容・程度）</div>
       <div class="chips" id="tkChips"></div>
       <textarea class="inp" id="tkNote" rows="2" placeholder="例）根元に開口空洞、腐朽進行"></textarea>
@@ -697,7 +699,7 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
 <script>
 "use strict";
 if(navigator.standalone) document.documentElement.classList.add("standalone");
-const APP_VER = 43;
+const APP_VER = 44;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pad2 = n => String(n).padStart(2, "0");
@@ -2357,9 +2359,11 @@ function renderTenken(){
     if(s.has(i)){ s.delete(i); dropLevel(tk, i); }
     else { s.add(i); tk.alt[i] = 0; tk.items = [...s]; setLevel(tk, i, tk.lv[i] || "A"); }   // ○にすると「A 軽度」の文が入る
     tk.items = [...s].sort((a, b) => a - b);
+    tkEdaSync(tk);                     // 太枝枯れ・折れ：外したら枝の文を消す、付け直したら入れた値の文を戻す
     tkSync(rr); touch(rr); renderTenken();
   });
   renderLv(r);
+  renderTkBr(r);
   $("tkNote").value = (r.tk && r.tk.note) || "";
   noteFit();
   chipsSet("tkChips", TK_CHIPS, r.tk && r.tk.note, w => { const rr = rec(selId), tk = tkOf(rr); noteToggle(tk, w); tkSync(rr); touch(rr); renderTenken(); }, "tkNote");
@@ -2412,6 +2416,62 @@ function renderLv(r){
       done(rr);
       toast(on ? "要伐採にしました（維持管理の処置。特記事項に「" + BASSAI_TXT + "」）" : "要伐採を外しました");
     };
+  });
+}
+
+/* ---- 樹木点検の「太枝枯れ・折れ」の太さ・長さ・本数（v44〜。街路樹の樹木点検アプリ v47 と同じ） ----
+   ○にすると欄が出る。いちばん大きい枝の太さ×長さと、ほかの本数を特記事項に入れる（毎木調査の枯枝・折れ枝と同じ書き方）：
+   枯れ枝・太さ15cm・長さ4m・全部で3本 → 「枯枝Φ15cm×4m他2本。」。tk.eda（入れた値）・tk.edaTxt（特記事項に入れた文） */
+function tkEdaI(){ return pkg ? pkg.tenkenItems.findIndex(x => x.t === "太枝枯れ・折れ") : -1; }
+function tkEdaText(e){
+  e = e || {};
+  const word = [e.kare ? "枯枝" : "", e.ore ? "折れ枝" : ""].filter(Boolean).join("・") || "枯枝";
+  const d = hanNum(e.d), l = hanNum(e.l), n = parseInt(hanNum(e.n)) || 0;
+  if(!d && !l) return n > 1 ? word + n + "本。" : "";
+  return word + (d ? "Φ" + d + "cm" : "") + (l ? (d ? "×" : "L") + l + "m" : "") + (n > 1 ? "他" + (n - 1) + "本" : "") + "。";
+}
+/* 特記事項の枝の文を、いまの値に合わせる（○を外していれば消す） */
+function tkEdaSync(tk){
+  const on = (tk.items || []).includes(tkEdaI());
+  const t = on ? tkEdaText(tk.eda) : "";
+  if(t !== (tk.edaTxt || "")){ notePut(tk, tk.edaTxt || "", t); if(t) tk.edaTxt = t; else delete tk.edaTxt; }
+}
+(function buildTkBr(){
+  const box = $("br_tk");
+  box.innerHTML = '<div class="eh">太枝の枯れ・折れ：いちばん大きい枝の太さ・長さと、全部の本数　→ <b></b></div>' +
+    '<div class="edaRow"><span>種類</span><div class="chips kind"><button data-k="kare">枯れ枝</button><button data-k="ore">折れ枝</button></div></div>' +
+    BR_F.map(([f, lab, unit, im]) => '<div class="edaRow"><span>' + lab + '</span><input data-f="' + f + '" inputmode="' + im + '" autocomplete="off"><em>' + unit + '</em><div class="chips" data-f="' + f + '"></div></div>').join("");
+  const apply = rr => { const tk = tkOf(rr); tkEdaSync(tk); tkSync(rr); touch(rr); };
+  box.querySelectorAll("input").forEach(inp => inp.addEventListener("input", ()=>{
+    const rr = rec(selId), tk = tkOf(rr); tk.eda = tk.eda || {}; tk.eda[inp.dataset.f] = hanNum(inp.value);
+    apply(rr); $("tkNote").value = tk.note || ""; noteFit(); renderTkBr(rr);
+  }));
+  box.querySelectorAll(".kind button").forEach(b => b.onclick = ()=>{
+    const rr = rec(selId), tk = tkOf(rr), e = tk.eda = tk.eda || {};
+    const kare = !!e.kare || !e.ore;            // どちらも選んでいないときは枯れ枝（画面の表示と同じ）
+    if(b.dataset.k === "kare"){ e.kare = kare ? 0 : 1; if(!e.kare && !e.ore) e.ore = 1; }   // 両方外すことはできない
+    else { e.kare = kare ? 1 : 0; e.ore = e.ore ? 0 : 1; if(!e.kare && !e.ore) e.kare = 1; }
+    apply(rr); renderTenken();
+  });
+})();
+function renderTkBr(r){
+  const box = $("br_tk"), tk = r.tk || {}, on = (tk.items || []).includes(tkEdaI());
+  box.classList.toggle("show", on);
+  if(!on) return;
+  const e = tk.eda || {};
+  const kare = !!e.kare || !e.ore;              // どちらも選んでいなければ枯れ枝
+  box.querySelectorAll(".kind button").forEach(b => b.classList.toggle("on", b.dataset.k === "kare" ? kare : !!e.ore));
+  box.querySelectorAll("input").forEach(inp => { if(document.activeElement !== inp) inp.value = e[inp.dataset.f] || ""; });
+  const t = tkEdaText(e);
+  box.querySelector(".eh b").textContent = t ? t.replace(/。$/, "") : "（太さ・長さ・本数を入れてください）";
+  BR_F.forEach(([f, , , , list]) => {
+    const c = box.querySelector('.chips[data-f="' + f + '"]');
+    c.innerHTML = list.map(v => '<button class="' + (String(e[f] || "") === String(v) ? "on" : "") + '">' + v + "</button>").join("");
+    c.querySelectorAll("button").forEach(btn => btn.onclick = ()=>{
+      const rr = rec(selId), tk2 = tkOf(rr); tk2.eda = tk2.eda || {};
+      tk2.eda[f] = String(tk2.eda[f] || "") === btn.textContent ? "" : btn.textContent;
+      tkEdaSync(tk2); tkSync(rr); touch(rr); renderTenken();
+    });
   });
 }
 
@@ -2944,8 +3004,14 @@ function boardLines(){
   else { L.push(cam.no); if(cam.sp) L.push(cam.sp); if(cam.kind === "P") L.push("樹木プレート"); else if(cam.cmts.length) L.push(cam.cmts.join("・")); }
   return L;
 }
+function fitCamBText(){
+  const el = $("camBText"); if(!el || !el.clientWidth) return;
+  let f = 18; el.style.fontSize = f + "px";
+  while(f > 9 && el.scrollWidth > el.clientWidth){ f -= 1; el.style.fontSize = f + "px"; }
+}
 function renderCamCmts(){
   $("camBText").innerHTML = boardLines().map(esc).join("<br>");
+  setTimeout(fitCamBText, 0);
   const list = cam.kind === "P" ? [] : cam.kind === "S" ? (lsGet("nagano_jkcmts", null) || JK_CMTS) : (lsGet("nagano_cmts", null) || CAM_CMTS);
   $("camCmts").innerHTML = list.map(c => '<button class="' + (cam.cmts.includes(c) ? "on" : "") + '">' + esc(c) + "</button>").join("");
   $("camCmts").querySelectorAll("button").forEach(b => b.onclick = ()=>{
