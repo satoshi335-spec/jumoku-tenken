@@ -316,7 +316,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v48</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v49</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -344,45 +344,6 @@ body.palm:not(.noTree) #palmBox{display:block}
     </div>
   </details>
 
-  <details id="tcPanel">
-    <summary>点検コメント集（特記事項に自動で入る文）</summary>
-    <div class="card">
-      <p class="note" style="margin-top:0">点検項目と程度（A＝軽度／B＝処置が必要／C＝緊急対応が必要）ごとの文です。
-        1行に1つの文。複数行にすると、入力画面の［候補］で切り替えられます（1行目が既定）。
-        ここで直した文はこのiPadに保存されます。［書き出し］したファイルを事務所PCに送れば、全員の初期値に取り込めます。</p>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">
-        <button type="button" class="miniBtn pri" id="tcExport">書き出し</button>
-        <button type="button" class="miniBtn" id="tcImport">読み込み</button>
-        <input type="file" id="tcFile" accept=".json,application/json" style="display:none">
-        <button type="button" class="miniBtn del" id="tcReset">初期値に戻す</button>
-      </div>
-      <div id="tcEdit"></div>
-    </div>
-  </details>
-  <details>
-    <summary>削除した写真を戻す</summary>
-    <div class="card">
-      <p class="note" style="margin-top:0">撮り直した・記録を削除した・番号を直して置き換わった写真は、30日間ここから戻せます。</p>
-      <button type="button" class="miniBtn pri" id="trashBtn">削除した写真の一覧を開く</button>
-    </div>
-  </details>
-  <details>
-    <summary>全データのバックアップ・復元</summary>
-    <div class="card"><div id="sysBackup" data-app="樹木点検"></div></div>
-  </details>
-
-  <details id="rcPanel">
-    <summary>現場で確かめる木（再確認リスト）</summary>
-    <div class="card">
-      <p class="note" style="margin-top:0">点検したあとで見つかった「同じ木を2回入れた」「番号の取り違え」などの木を並べ、現場で写真の撮り直し・番号や幹周の直し・不要な記録の削除をします。
-        直し終えたら、その路線の［写真ZIP］を書き出し直して事務所PCで取り込みます。</p>
-      <button type="button" class="miniBtn" id="rcFind">疑わしい記録を探す（この iPad の記録から）</button>
-      <button type="button" class="miniBtn" id="rcImpBtn">事務所PCで作ったリストを読み込む</button>
-      <input type="file" id="rcImpFile" accept=".json,application/json" style="display:none">
-      <button type="button" class="miniBtn" id="rcAddCur">いま開いている木を入れる</button>
-      <button type="button" class="miniBtn" id="rcClear" style="color:var(--ng-tx)">済んだ木をリストから外す</button>
-    </div>
-  </details>
   <details id="cfgPanel">
     <summary>入力の設定（リスト取込・点検日時・市名/町名）</summary>
     <div class="card">
@@ -540,6 +501,48 @@ body.palm:not(.noTree) #palmBox{display:block}
     <button id="cancelEdit" class="btn">編集を取り消す</button>
   </div>
   <p class="note" style="text-align:center">この路線の保存済み <b id="cnt">0</b> 本（一覧・集計タブで確認）</p>
+  <!-- 普段使わない設定は入力のいちばん下に（gj-v78） -->
+  <div id="rareTools" style="margin-top:22px">
+  <details id="tcPanel">
+    <summary>点検コメント集（特記事項に自動で入る文）</summary>
+    <div class="card">
+      <p class="note" style="margin-top:0">点検項目と程度（A＝軽度／B＝処置が必要／C＝緊急対応が必要）ごとの文です。
+        1行に1つの文。複数行にすると、入力画面の［候補］で切り替えられます（1行目が既定）。
+        ここで直した文はこのiPadに保存されます。［書き出し］したファイルを事務所PCに送れば、全員の初期値に取り込めます。</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">
+        <button type="button" class="miniBtn pri" id="tcExport">書き出し</button>
+        <button type="button" class="miniBtn" id="tcImport">読み込み</button>
+        <input type="file" id="tcFile" accept=".json,application/json" style="display:none">
+        <button type="button" class="miniBtn del" id="tcReset">初期値に戻す</button>
+      </div>
+      <div id="tcEdit"></div>
+    </div>
+  </details>
+  <details>
+    <summary>削除した写真を戻す</summary>
+    <div class="card">
+      <p class="note" style="margin-top:0">撮り直した・記録を削除した・番号を直して置き換わった写真は、30日間ここから戻せます。</p>
+      <button type="button" class="miniBtn pri" id="trashBtn">削除した写真の一覧を開く</button>
+    </div>
+  </details>
+  <details>
+    <summary>全データのバックアップ・復元</summary>
+    <div class="card"><div id="sysBackup" data-app="樹木点検"></div></div>
+  </details>
+
+  <details id="rcPanel">
+    <summary>現場で確かめる木（再確認リスト）</summary>
+    <div class="card">
+      <p class="note" style="margin-top:0">点検したあとで見つかった「同じ木を2回入れた」「番号の取り違え」などの木を並べ、現場で写真の撮り直し・番号や幹周の直し・不要な記録の削除をします。
+        直し終えたら、その路線の［写真ZIP］を書き出し直して事務所PCで取り込みます。</p>
+      <button type="button" class="miniBtn" id="rcFind">疑わしい記録を探す（この iPad の記録から）</button>
+      <button type="button" class="miniBtn" id="rcImpBtn">事務所PCで作ったリストを読み込む</button>
+      <input type="file" id="rcImpFile" accept=".json,application/json" style="display:none">
+      <button type="button" class="miniBtn" id="rcAddCur">いま開いている木を入れる</button>
+      <button type="button" class="miniBtn" id="rcClear" style="color:var(--ng-tx)">済んだ木をリストから外す</button>
+    </div>
+  </details>
+  </div>
 </div>
 
 <div id="view-sum">
