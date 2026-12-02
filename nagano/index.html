@@ -630,7 +630,6 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
       <button class="btn" id="zipBtn">まだ送っていない写真を書き出す（ZIP）</button>
       <button class="btn sub" id="zipAllBtn">すべての写真を書き出す（ZIP）</button>
       <button class="btn sub" id="freeBtn">事務所PCに送った写真を iPad から消す（空きを作る）</button>
-      <button class="btn sub" id="trashBtn">削除した写真を戻す</button>
       <p class="note" id="bkInfo"></p>
     </div>
     <div class="card">
@@ -651,11 +650,6 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
       <p class="note">図面データ（長野公園_図面_〜.json）は事務所PCの「iPad用データを作る」で作ります。取り込み直しても入力した結果は消えません。</p>
     </div>
     <div class="card">
-      <h3>iPad の全データのバックアップ</h3>
-      <div id="sysBackup" data-app="長野公園" data-db="nagano" data-ls="nagano_"
-        data-note="保存先は「ファイル」→ OneDrive の「長野公園危険木調査システム」の中の「iPadバックアップ」など、調査結果・写真ZIP とは別のフォルダにしてください。街路樹診断のアプリ（樹木点検など）のデータは入りません（そちらはそれぞれのアプリで書き出します）。"></div>
-    </div>
-    <div class="card">
       <h3>表示</h3>
       <div class="fl" id="optTags"></div>
       <p class="note" id="calInfo"></p>
@@ -663,6 +657,16 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
       <p class="note" id="verInfo"></p>
       <button class="btn sub" id="updBtn">アプリを最新版に更新する</button>
       <button class="btn sub" id="wipeBtn" style="color:var(--ng);border-color:var(--ng)">練習の入力と写真をすべて消す</button>
+    </div>
+    <!-- 普段使わないものはいちばん下に（v46） -->
+    <div class="card">
+      <h3>削除した写真</h3>
+      <button class="btn sub" id="trashBtn">削除した写真を戻す</button>
+    </div>
+    <div class="card">
+      <h3>iPad の全データのバックアップ</h3>
+      <div id="sysBackup" data-app="長野公園" data-db="nagano" data-ls="nagano_"
+        data-note="保存先は「ファイル」→ OneDrive の「長野公園危険木調査システム」の中の「iPadバックアップ」など、調査結果・写真ZIP とは別のフォルダにしてください。街路樹診断のアプリ（樹木点検など）のデータは入りません（そちらはそれぞれのアプリで書き出します）。"></div>
     </div>
   </div>
 </div>
@@ -699,7 +703,7 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
 <script>
 "use strict";
 if(navigator.standalone) document.documentElement.classList.add("standalone");
-const APP_VER = 45;
+const APP_VER = 46;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pad2 = n => String(n).padStart(2, "0");
