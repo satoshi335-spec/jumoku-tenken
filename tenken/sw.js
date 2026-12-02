@@ -1,5 +1,5 @@
 // 古い版のキャッシュだけ消す（同じ場所にある他のアプリのキャッシュは残す）
-const VERSION = "gj-v76";
+const VERSION = "gj-v77";
 const ASSETS = [
   "./",
   "./index.html",

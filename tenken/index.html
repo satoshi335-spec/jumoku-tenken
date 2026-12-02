@@ -316,7 +316,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v47</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v48</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -938,6 +938,25 @@ function setBassai(on){
 /* 特記事項の欄は文の量に合わせて高さを変える */
 function memoFit(){ const m = $("memo"); m.style.height = "auto"; m.style.height = Math.max(m.scrollHeight + 2, 52) + "px"; }
 $("memo").addEventListener("input", memoFit);
+/* 特記事項を文（。で区切る）に分ける。比べるときは最後の「。」や空白を外す */
+function memoSents(t){ return String(t || "").split(/(?<=[。．！!])/).map(s => s.trim()).filter(Boolean); }
+const sentKey = s => s.replace(/[。．.！!\s]+$/, "");
+/* a の文に b の文を足す。同じ文は1つだけ（順番は a が先） */
+function memoMerge(a, b){
+  const out = [], seen = new Set();
+  memoSents(a).concat(memoSents(b)).forEach(s => {
+    const k = sentKey(s); if(!k || seen.has(k)) return;
+    seen.add(k); out.push(SENT_END.test(s) ? s : s + "。");
+  });
+  return out.join("");
+}
+/* 欄から指を離したとき、同じ文が2回入っていれば1つにする（手で書いた文の並びは変えない） */
+$("memo").addEventListener("blur", () => {
+  const v = $("memo").value, ss = memoSents(v);
+  if(new Set(ss.map(sentKey)).size === ss.length) return;
+  $("memo").value = memoMerge("", v); memoFit();
+  toast("特記事項の同じ文を1つにしました");
+});
 function renderLv(){
   memoFit();
   const on = [...document.querySelectorAll(".itm.on")].map(b => +b.dataset.i)
@@ -1068,7 +1087,12 @@ function renderSug(key){
     b.textContent = v.length > 24 ? v.slice(0,24)+"…" : v;
     b.addEventListener("pointerdown", e=>{
       e.preventDefault();
-      $(key).value = v; bump(key,v); box.classList.remove("show");
+      if(key === "memo"){
+        // 特記事項：いまの文と選んだ文を文ごとに比べ、同じ文は1つにしてつなぐ（gj-v77。前は置き換えていたが、
+        // iPad では入力中の文が残って選んだ文とダブることがあった。自動で入った程度の文も二重にしない）
+        $(key).value = memoMerge($(key).value, v); memoFit();
+      } else $(key).value = v;
+      bump(key,v); box.classList.remove("show");
       if(key === "office" || key === "route") routeChanged();
     });
     box.appendChild(b);
