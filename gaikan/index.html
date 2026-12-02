@@ -168,7 +168,7 @@ table.sum td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap;
 <body>
 <header>
   <div class="hdTop">
-    <h1>外観診断 <span style="font-size:11px;opacity:.7;font-weight:400">v8</span></h1>
+    <h1>外観診断 <span style="font-size:11px;opacity:.7;font-weight:400">v9</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -191,10 +191,6 @@ table.sum td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap;
       <input id="koji" placeholder="例）枚岡公園　危険木調査業務(7)">
       <p class="note">一度入力すれば記憶されます</p>
     </div>
-  </details>
-  <details>
-    <summary>全データのバックアップ・復元</summary>
-    <div class="card"><div id="sysBackup" data-app="外観診断"></div></div>
   </details>
 
   <div class="card" id="listPanel2">
@@ -348,6 +344,13 @@ table.sum td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap;
     <button id="cancelEdit" class="btn">編集を取り消す</button>
   </div>
   <p class="note" style="text-align:center">このブロックの保存済み <b id="cnt">0</b> 本</p>
+  <!-- 普段使わない設定は入力のいちばん下に（gk-v13） -->
+  <div id="rareTools" style="margin-top:22px">
+  <details>
+    <summary>全データのバックアップ・復元</summary>
+    <div class="card"><div id="sysBackup" data-app="外観診断"></div></div>
+  </details>
+  </div>
 </div>
 
 <div id="view-sum">
