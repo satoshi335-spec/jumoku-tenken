@@ -699,7 +699,7 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
 <script>
 "use strict";
 if(navigator.standalone) document.documentElement.classList.add("standalone");
-const APP_VER = 44;
+const APP_VER = 45;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pad2 = n => String(n).padStart(2, "0");
@@ -2379,6 +2379,34 @@ $("tkNote").addEventListener("change", ()=>{
 });
 $("tkNote").addEventListener("input", ()=>{ const r = rec(selId), tk = tkOf(r); tk.note = $("tkNote").value; tk.t = Date.now(); tk.date = tk.date || today(); touch(r); noteFit(); });
 function noteFit(){ const m = $("tkNote"); m.style.height = "auto"; m.style.height = Math.max(m.scrollHeight + 2, 52) + "px"; }
+/* ---- 同じ文・言葉が2回入っていたら1つにする（v45〜。街路樹の樹木点検アプリ v48 と同じ） ----
+   iPad の日本語入力で、打っている途中に札を押したり欄を離れたりすると、同じ文が二重に残ることがある。
+   欄から離れたとき（blur）に、「、」「。」で区切った言葉・文の同じものを1つにする（並びは変えない） */
+function noteDedupe(t){
+  // 文（「。」まで）同士で同じものは1つ。「、」で区切った言葉は同じ文の中の重なりだけ1つ（別の文の同じ言い回しは消さない）
+  const sents = String(t || "").match(/[^。]+。?/g) || [];
+  const seen = new Set(), out = [];
+  sents.forEach(s => {
+    const end = s.endsWith("。") ? "。" : "";
+    const ws = s.replace(/。$/, "").split("、"), ks = new Set(), w2 = [];
+    ws.forEach(w => { const k = w.trim(); if(!k || ks.has(k)) return; ks.add(k); w2.push(w); });
+    const s2 = w2.join("、") + end, k = s2.replace(/[。\s]+$/, "").trim();
+    if(!k || seen.has(k)) return;
+    seen.add(k); out.push(s2);
+  });
+  return out.join("");
+}
+[["shiNote", r => r, "shiNote"], ["kareNote", r => r, "kareNote"], ["gennin", r => r, "gennin"], ["memo", r => r, "memo"],
+ ["tkNote", r => tkOf(r), "note"]].forEach(([id, obj, f]) => {
+  $(id).addEventListener("blur", ()=>{
+    if(!selId) return;
+    const v = $(id).value, d = noteDedupe(v);
+    if(d === v) return;
+    const r = rec(selId); obj(r)[f] = d; $(id).value = d; touch(r);
+    if(id === "tkNote") noteFit();
+    toast("同じ文・言葉が2回入っていたので1つにしました");
+  });
+});
 /* ○にした項目の程度の欄 */
 function renderLv(r){
   const tk = r.tk || {}, lvm = tk.lv || {}, ki = kareI(), cut = !!(r.kanri && r.kanri.bas);
