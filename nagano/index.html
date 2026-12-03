@@ -486,6 +486,7 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
       <div class="lbl">その他特記事項（異常の位置・内容・程度）</div>
       <div class="chips" id="tkChips"></div>
       <textarea class="inp" id="tkNote" rows="2" placeholder="例）根元に開口空洞、腐朽進行"></textarea>
+      <div style="text-align:right;margin-top:6px"><button id="tkClr" style="font-size:13px;padding:7px 12px;border-radius:8px;border:1px solid var(--ng);background:#fff;color:var(--ng)">特記事項をすべて消す</button></div>
       <div class="tkres" id="tkRes" style="margin-top:6px"></div>
     </div>
 
@@ -703,7 +704,7 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
 <script>
 "use strict";
 if(navigator.standalone) document.documentElement.classList.add("standalone");
-const APP_VER = 46;
+const APP_VER = 47;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pad2 = n => String(n).padStart(2, "0");
@@ -2294,13 +2295,28 @@ function notePut(tk, oldT, newT){
 /* 特記事項の候補（言葉）を足す・消す */
 function noteToggle(tk, w){
   const m = tk.note || "";
-  if(m.split(/[、。]/).includes(w)) notePut(tk, w, "");
-  else tk.note = m ? m + (SENT_END.test(m) || m.endsWith("、") ? "" : "、") + w : w;
+  // 「その他」の（内容：…）の中に入っている言葉なら外す（空になったら（内容：　）に戻す）
+  const inC = [...m.matchAll(/（内容：([^）]*)）/g)].find(x => x[1].split("、").map(s => s.trim()).includes(w));
+  if(inC){
+    const rest = inC[1].split("、").map(s => s.trim()).filter(s => s && s !== w);
+    const nc = "（内容：" + (rest.join("、") || "　") + "）";
+    tk.note = m.replace(inC[0], nc); tkAutoReplace(tk, inC[0], nc); return;
+  }
+  if(m.split(/[、。]/).includes(w)){ notePut(tk, w, ""); return; }
+  // 内容が空の（内容：　）があれば、その中に入れる（v47。前は後ろに足していて、空の（内容：　）が残った）
+  const em = m.match(/（内容：[\s　]*）/);
+  if(em){ const nc = "（内容：" + w + "）"; tk.note = m.replace(em[0], nc); tkAutoReplace(tk, em[0], nc); return; }
+  tk.note = m ? m + (SENT_END.test(m) || m.endsWith("、") ? "" : "、") + w : w;
 }
+/* 自動の文の控え（tk.auto）の中の a を b にする（あとで程度を替えたときに文を置き換えられるように） */
+function tkAutoReplace(tk, a, b){ for(const i in (tk.auto || {})) if(String(tk.auto[i]).includes(a)) tk.auto[i] = tk.auto[i].replace(a, b); }
 function tkOf(r){ const tk = r.tk || (r.tk = {items: []}); tk.lv = tk.lv || {}; tk.auto = tk.auto || {}; tk.alt = tk.alt || {}; return tk; }
 function setLevel(tk, i, g){
   tk.lv[i] = g;
-  const t = tcText(tk, i);
+  let t = tcText(tk, i);
+  // 「その他」の（内容：…）に入れた内容は、程度を替えても引き継ぐ（v47。樹木点検 v50 と同じ）
+  const old = tk.auto[i] && String(tk.auto[i]).match(/（内容：([^）]*[^\s　）][^）]*)）/);
+  if(old && t && /（内容：[\s　]*）/.test(t)) t = t.replace(/（内容：[\s　]*）/, "（内容：" + old[1] + "）");
   notePut(tk, tk.auto[i], t);
   if(t) tk.auto[i] = t; else delete tk.auto[i];
 }
@@ -2370,6 +2386,8 @@ function renderTenken(){
   renderTkBr(r);
   $("tkNote").value = (r.tk && r.tk.note) || "";
   noteFit();
+  if(tkUndo && tkUndo.id !== selId) tkUndo = null;     // 別の木に移ったら［元に戻す］はやめる
+  tkUndoLabel();
   chipsSet("tkChips", TK_CHIPS, r.tk && r.tk.note, w => { const rr = rec(selId), tk = tkOf(rr); noteToggle(tk, w); tkSync(rr); touch(rr); renderTenken(); }, "tkNote");
   const res = tkResult(r);
   $("tkRes").innerHTML = "点検結果：" + esc(res.txt) + "　（①の異常 " + res.n1 + "　②＋③ " + res.n23 + "）" +
@@ -2381,6 +2399,23 @@ $("tkNote").addEventListener("change", ()=>{
   const tk = recOf(selId).tk || {};
   rememberWords("tkNote", $("tkNote").value, Object.values(tk.auto || {}).concat(OBS_MEMO, HANGARE_TXT, BASSAI_TXT));
 });
+/* 特記事項をすべて消す（v47。樹木点検 v51 と同じ）。押した直後は［元に戻す］ */
+let tkUndo = null;
+function tkUndoLabel(){ $("tkClr").textContent = tkUndo && tkUndo.id === selId ? "↩ 元に戻す" : "特記事項をすべて消す"; }
+$("tkClr").onclick = ()=>{
+  const r = rec(selId), tk = tkOf(r);
+  if(tkUndo && tkUndo.id === selId){
+    tk.note = tkUndo.note; tk.auto = tkUndo.auto; if(tkUndo.edaTxt) tk.edaTxt = tkUndo.edaTxt; else delete tk.edaTxt;
+    tkUndo = null; touch(r); renderTenken(); toast("特記事項を元に戻しました"); return;
+  }
+  if(!(tk.note || "").trim()){ toast("特記事項は空です"); return; }
+  if(!confirm("特記事項をすべて消しますか？\n（消した直後なら［↩ 元に戻す］で戻せます）")) return;
+  tkUndo = {id: selId, note: tk.note, auto: Object.assign({}, tk.auto), edaTxt: tk.edaTxt};
+  tk.note = ""; tk.auto = {}; delete tk.edaTxt;
+  tk.t = Date.now(); touch(r); renderTenken();
+  toast("特記事項を消しました");
+};
+$("tkNote").addEventListener("input", ()=>{ if(tkUndo){ tkUndo = null; tkUndoLabel(); } });
 $("tkNote").addEventListener("input", ()=>{ const r = rec(selId), tk = tkOf(r); tk.note = $("tkNote").value; tk.t = Date.now(); tk.date = tk.date || today(); touch(r); noteFit(); });
 function noteFit(){ const m = $("tkNote"); m.style.height = "auto"; m.style.height = Math.max(m.scrollHeight + 2, 52) + "px"; }
 /* ---- 同じ文・言葉が2回入っていたら1つにする（v45〜。街路樹の樹木点検アプリ v48 と同じ） ----

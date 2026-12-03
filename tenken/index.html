@@ -317,7 +317,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v50</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v51</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -481,6 +481,7 @@ body.palm:not(.noTree) #palmBox{display:block}
     <label class="lbl" style="margin-top:16px">その他特記事項<span id="memoAutoHint" style="color:var(--acc)"></span></label>
     <textarea id="memo" data-key="memo" rows="2" placeholder="例）キノコ：根元に子実体2個"></textarea>
     <div id="sug-memo" class="sug"></div>
+    <div style="text-align:right;margin-top:6px"><button type="button" class="miniBtn del" id="memoClr">特記事項をすべて消す</button></div>
 
     <div id="statusRow">
       <span id="judge" class="badge"></span>
@@ -828,7 +829,9 @@ function dropLevel(i){
   memoPut(autoTxt[i], "");
   delete lv[i]; delete autoTxt[i]; delete alt[i];
 }
-function resetLevels(){ lv = {}; autoTxt = {}; alt = {}; bassai = false; hangare = false; palm = {}; eda = {}; edaTxt = ""; }
+let memoUndo = null;                      // ［特記事項をすべて消す］の直前の内容（［元に戻す］用。gj-v80）
+function memoUndoOff(){ memoUndo = null; const b = $("memoClr"); if(b) b.textContent = "特記事項をすべて消す"; }
+function resetLevels(){ lv = {}; autoTxt = {}; alt = {}; bassai = false; hangare = false; palm = {}; eda = {}; edaTxt = ""; memoUndoOff(); }
 /* ================= 太枝枯れ・折れの太さ・長さ・本数（gj-v76〜。長野公園アプリの枯枝・折れ枝と同じ） =================
    「太枝枯れ・折れ」を○にすると欄が出る。いちばん大きい枝の太さ×長さと、ほかの本数を特記事項に入れる：
    枯れ枝・太さ15cm・長さ4m・全部で3本 → 「枯枝Φ15cm×4m他2本。」（値を変えると書き換え、○を外すと消す）
@@ -945,6 +948,24 @@ function setBassai(on){
 /* 特記事項の欄は文の量に合わせて高さを変える */
 function memoFit(){ const m = $("memo"); m.style.height = "auto"; m.style.height = Math.max(m.scrollHeight + 2, 52) + "px"; }
 $("memo").addEventListener("input", memoFit);
+/* 特記事項をすべて消す（gj-v80）。押した直後は［元に戻す］になる。自動で入った文の控え（autoTxt・枝の文）も消し、
+   あとで程度を替えたときに新しい文だけ入るようにする（要経過観察の定期剪定の文は判定に要るので、次の操作で入り直す） */
+$("memoClr").onclick = () => {
+  if(memoUndo){
+    $("memo").value = memoUndo.v; autoTxt = memoUndo.auto; edaTxt = memoUndo.eda;
+    memoUndoOff(); memoFit(); toast("特記事項を元に戻しました"); return;
+  }
+  const v = $("memo").value;
+  if(!v.trim()){ toast("特記事項は空です"); return; }
+  if(!confirm("特記事項をすべて消しますか？\n（消した直後なら［↩ 元に戻す］で戻せます）")) return;
+  memoUndo = {v, auto: Object.assign({}, autoTxt), eda: edaTxt};
+  $("memo").value = ""; autoTxt = {};
+  edaTxt = edaOn() ? edaText(eda) : "";      // 枝の文をすぐ入れ直さない（値を変えたら新しい文が入る）
+  memoFit();
+  $("memoClr").textContent = "↩ 元に戻す";
+  toast("特記事項を消しました");
+};
+$("memo").addEventListener("input", () => { if(memoUndo) memoUndoOff(); });
 /* 特記事項を文（。で区切る）に分ける。比べるときは最後の「。」や空白を外す */
 function memoSents(t){ return String(t || "").split(/(?<=[。．！!])/).map(s => s.trim()).filter(Boolean); }
 const sentKey = s => s.replace(/[。．.！!\s]+$/, "");
