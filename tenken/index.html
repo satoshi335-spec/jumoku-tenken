@@ -246,6 +246,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 #thumbs .th img{width:100%;height:100%;object-fit:cover;display:block}
 #thumbs .th span{position:absolute;left:0;right:0;bottom:0;font-size:11px;background:rgba(0,0,0,.6);color:#fff;padding:1px 3px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #thumbs .th.prev{border:2px dashed #E8A33D;opacity:.9}
+#thumbs .th .thDel{position:absolute;right:3px;top:3px;width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.62);color:#fff;font-style:normal;font-size:15px;line-height:28px;text-align:center;font-weight:700}
 #thumbs .th.prev span{background:rgba(160,100,10,.85)}
 #thumbs .sep{flex:0 0 auto;align-self:center;font-size:11px;color:var(--tx2);writing-mode:vertical-rl;letter-spacing:1px}
 .sumPh{border:none;background:none;font:inherit;color:inherit;text-decoration:underline;padding:0;cursor:pointer}
@@ -316,7 +317,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v49</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v50</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -816,7 +817,10 @@ function memoPut(oldT, newT){
 }
 function setLevel(i, g){
   lv[i] = g;
-  const t = tcText(i);
+  let t = tcText(i);
+  // 「その他」で（内容：…）に入れた内容は、程度を替えても引き継ぐ（gj-v79）
+  const old = autoTxt[i] && String(autoTxt[i]).match(/（内容：([^）]*[^\s　）][^）]*)）/);
+  if(old && t && /（内容：[\s　]*）/.test(t)) t = t.replace(/（内容：[\s　]*）/, "（内容：" + old[1] + "）");
   memoPut(autoTxt[i], t);
   if(t) autoTxt[i] = t; else delete autoTxt[i];
 }
@@ -944,6 +948,34 @@ $("memo").addEventListener("input", memoFit);
 /* 特記事項を文（。で区切る）に分ける。比べるときは最後の「。」や空白を外す */
 function memoSents(t){ return String(t || "").split(/(?<=[。．！!])/).map(s => s.trim()).filter(Boolean); }
 const sentKey = s => s.replace(/[。．.！!\s]+$/, "");
+/* 「その他」の文の、内容が空の「（内容：　）」 */
+const EMPTY_CONTENT = /（内容：[\s　]*）/;
+const hasContent = t => /（内容：[^）]*[^\s　）][^）]*）/.test(t);
+/* 過去入力 v を選んだとき：いまの特記事項の、内容が空の文を
+   ・v に「（内容：…）」の文があれば → 空の文を消す（v の文がその代わりに入る）
+   ・v が内容だけ（例「看板に枝が接触」）なら → 空の（内容：　）の中に入れる
+   した結果（いまの文の側）を返す。どちらの場合も、その項目の自動の文（autoTxt）を入れた文に付け替える */
+let memoFilled = false;
+function fillEmptyContent(v){
+  memoFilled = false;
+  const cur = $("memo").value, ss = memoSents(cur);
+  const empties = ss.filter(s => EMPTY_CONTENT.test(s));
+  if(!empties.length) return cur;
+  const vs = memoSents(v), vFilled = vs.filter(hasContent);
+  if(vFilled.length){
+    // 空の文を消し、その項目の自動の文を v の「（内容：…）」の文にする
+    empties.forEach((e, n) => { for(const i in autoTxt) if(autoTxt[i] === e) autoTxt[i] = vFilled[Math.min(n, vFilled.length - 1)]; });
+    return ss.filter(s => !EMPTY_CONTENT.test(s)).join("");
+  }
+  // v を最初の空の（内容：　）に入れる
+  const body = String(v).replace(/[。．.\s]+$/, "");
+  const e = empties[0], filled = e.replace(EMPTY_CONTENT, "（内容：" + body + "）");
+  for(const i in autoTxt) if(autoTxt[i] === e) autoTxt[i] = filled;
+  memoFilled = true;
+  return ss.map(s => s === e ? filled : s).join("");
+}
+/* 中身を入れたときは、v は足さない（入れ終わっている） */
+function memoContentPart(v){ return memoFilled ? "" : v; }
 /* a の文に b の文を足す。同じ文は1つだけ（順番は a が先） */
 function memoMerge(a, b){
   const out = [], seen = new Set();
@@ -1093,7 +1125,8 @@ function renderSug(key){
       if(key === "memo"){
         // 特記事項：いまの文と選んだ文を文ごとに比べ、同じ文は1つにしてつなぐ（gj-v77。前は置き換えていたが、
         // iPad では入力中の文が残って選んだ文とダブることがあった。自動で入った程度の文も二重にしない）
-        $(key).value = memoMerge($(key).value, v); memoFit();
+        // 「その他」の内容が空の文（…（内容：　）。）は、選んだ文で置き換える／中身を入れる（gj-v79）
+        $(key).value = memoMerge(fillEmptyContent(v), memoContentPart(v)); memoFit();
       } else $(key).value = v;
       bump(key,v); box.classList.remove("show");
       if(key === "office" || key === "route") routeChanged();
@@ -2989,8 +3022,18 @@ function renderThumbs(no, key, ps){
   const add = (m, i, cls, label) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "th" + (cls ? " " + cls : "");
-    b.innerHTML = '<img alt=""><span>' + esc(label) + "</span>";
+    b.innerHTML = '<img alt=""><span>' + esc(label) + "</span>" + (cls ? "" : '<i class="thDel" title="この写真を削除">✕</i>');
     b.onclick = () => { if(window.PhotoView) PhotoView.open(list, i); };
+    // 撮った写真を1枚ずつ消す（gj-v79）。消した写真は「削除した写真を戻す」から30日間戻せる
+    const del = b.querySelector(".thDel");
+    if(del) del.onclick = async ev => {
+      ev.stopPropagation();
+      if(!confirm(m.no + " の" + (BR_TXT[m.branch] || "") + "写真を削除しますか？\n（30日間は［削除した写真を戻す］で戻せます）")) return;
+      await trashMetas([m], "削除");
+      updatePhotoButtons(); renderSummary();
+      if(window.SysZumen && SysZumen.sync) SysZumen.sync();
+      toast((BR_TXT[m.branch] || "") + "写真を削除しました");
+    };
     box.appendChild(b);
     getPhotoBlob(m.id).then(bl => { if(thumbKey !== tk || !bl) return; const u = URL.createObjectURL(bl); thumbUrls.push(u); b.querySelector("img").src = u; }).catch(() => {});
   };
