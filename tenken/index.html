@@ -317,7 +317,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v51</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v52</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -458,6 +458,11 @@ body.palm:not(.noTree) #palmBox{display:block}
 
     <div id="palmBox">
       <p class="sec">🌴 ヤシ類の点検（P1〜P10） <small>当てはまるものをタップ。①〜③の○と特記事項の文が入ります</small></p>
+      <div style="display:flex;align-items:center;gap:8px;margin:4px 0 8px">
+        <label for="height" style="font-size:13px;font-weight:700;white-space:nowrap">樹高（m）</label>
+        <input id="height" type="number" inputmode="decimal" step="0.1" placeholder="例）12" style="text-align:center;max-width:120px">
+        <small style="color:var(--tx2)">点検表（ヤシ類）の幹周りの下に入ります</small>
+      </div>
       <div id="palmList"></div>
       <p class="note" id="palmNote">ヤシ類は傷がふさがらず（巻き込みで評価しない）、頂部の芽が唯一の成長点です。新葉の欠落（P1）・根元のキノコ（P7）は詳しい調査（外観診断）へ。
         機器診断（レジストグラフ・引張試験）の数値では健全度を判定しません。</p>
@@ -2396,7 +2401,7 @@ $("rcClear").onclick = ()=>{
 /* 画面に出している樹木の入力（保存した時・開いた時の状態と比べて、変わっていれば未保存） */
 let formBase = "", guardOn = false;
 function formSnap(){
-  return JSON.stringify([$("girth").value.trim(), $("sp").value.trim(), $("memo").value.trim(),
+  return JSON.stringify([$("girth").value.trim(), $("height").value.trim(), $("sp").value.trim(), $("memo").value.trim(),
     [...document.querySelectorAll(".itm.on")].map(b => b.dataset.i).join(","),
     [...document.querySelectorAll(".stem")].map(i => i.value).join(",")]);
 }
@@ -2597,6 +2602,7 @@ function saveAndMove(move){
     bassai: bassai ? 1 : 0,
     hangare: (hangare && items[KARE_I] === "○") ? 1 : 0,
     palm: isPalm($("sp").value) ? PALM.map(p => p.k).filter(k => palm[k]) : [],
+    height: isPalm($("sp").value) ? $("height").value.trim() : "",     // 樹高（m）。ヤシ類だけ（v52）
     eda: items[EDA_I] === "○" ? Object.assign({}, eda) : null,
     edaTxt: items[EDA_I] === "○" ? edaTxt : "",
     created: editingId ? (records.find(r => r.id === editingId) || {}).created || Date.now() : Date.now()
@@ -2669,7 +2675,7 @@ function saveAndMove(move){
   window.scrollTo({top:0, behavior:"smooth"});
 }
 function clearTreeFields(){
-  $("sp").value = ""; $("girth").value = "";
+  $("sp").value = ""; $("girth").value = ""; $("height").value = "";
   $("girthPrev").value = ""; $("girthDiff").textContent = "";
   $("memo").value = ""; $("dt").value = nowStr();
   $("kabuChk").checked = false; $("kabuBox").classList.remove("show");
@@ -2711,6 +2717,7 @@ function startEdit(id, quiet){
   lv = Object.assign({}, r.lv || {}); autoTxt = Object.assign({}, r.autoTxt || {}); alt = {};
   bassai = !!r.bassai; hangare = !!r.hangare;
   palm = {}; (r.palm || []).forEach(k => palm[k] = 1);
+  $("height").value = r.height || "";
   eda = Object.assign({}, r.eda || {}); edaTxt = r.edaTxt || "";
   $("editBanner").style.display = "block"; $("editBanner").textContent = r.no + " を編集中（上書きされます）";
   $("saveHere").textContent = "上書き保存"; $("cancelEdit").style.display = "block";
@@ -2828,14 +2835,15 @@ function buildCsv(key){
   const rr = records.filter(r => (r.office + "|" + r.route) === key).sort((a,b) => a.created - b.created);
   if(!rr.length) return null;
   const head = ["点検事務所","路線名","図面番号","樹木番号","補助番号","樹木名","幹周り(cm)","前回幹周り(cm)","市名","町名","点検日時","点検者",
-    ...ITEMS.map(i => i.csv), "特記事項","判定","写真枚数","要伐採","要経過観察","半枯れ","記録番号","黒板文字訂正","写真ファイル","ヤシ類点検"];
+    ...ITEMS.map(i => i.csv), "特記事項","判定","写真枚数","要伐採","要経過観察","半枯れ","記録番号","黒板文字訂正","写真ファイル","ヤシ類点検","樹高(m)"];
   const rows = rr.map(r => [r.office, r.route, r.zumen || "",
     (r.masu != null && r.masu !== "") ? r.masu : splitHojo(r.no).base,
     (r.hojo != null && r.hojo !== "") ? r.hojo : splitHojo(r.no).hojo,
     r.sp, r.girth || "", r.girthPrev || "", r.city || "", r.town || "",
     (r.dt || "").replace("T"," "), settings.inspector, ...ITEMS.map((_, i) => r.items[i] || ""), csvMemo(r), judgeOf(r.items, r.sp, r.lv, r.bassai, r.hangare), photosOf(r.items, r.sp), r.bassai ? "○" : "",
     judgeOf(r.items, r.sp, r.lv, r.bassai, r.hangare) === JUDGE_OBS ? "○" : "", r.hangare ? "○" : "", r.no, boardFix(r), pdb ? photosFor(r.office + "|" + r.route, r.no).map(m => m.filename).sort().join("・") : "",
-    (r.palm || []).map(k => { const p = PALM.find(x => x.k === k); return p ? k + " " + p.label : k; }).join("、")]
+    (r.palm || []).map(k => { const p = PALM.find(x => x.k === k); return p ? k + " " + p.label : k; }).join("、"),
+    r.height || ""]
     .map(csvField).join(","));
   const csv = "\uFEFF" + [head.map(csvField).join(","), ...rows].join("\r\n");
   const d = new Date();
