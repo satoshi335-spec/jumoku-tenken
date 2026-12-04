@@ -67,6 +67,11 @@ body.noTree .itm,body.noTree #girth,body.noTree .kabuRow,body.noTree #kabuBox{op
 #saveRow .btn{background:var(--g);color:#fff}
 #saveRow .btn:active{background:var(--g-dark)}
 #cancelEdit{background:#fff;border:1px solid var(--line);color:var(--tx2);margin-top:8px;display:none;min-height:44px;font-size:15px}
+/* 保存済みの樹木を開いたときは見るだけ（gj-v83）。［✎ 編集する］を押すまで点検の入力をタップできない */
+body.viewLock #sp,body.viewLock .emptyBtn,body.viewLock #treeBtn,body.viewLock #sug-sp,body.viewLock #girth,body.viewLock .kabuRow,body.viewLock #kabuBox,body.viewLock #palmBox,body.viewLock #g1,body.viewLock #g2,body.viewLock #g3,body.viewLock #lvBox,body.viewLock #brBox,body.viewLock #memo,body.viewLock #sug-memo,body.viewLock #memoClr{pointer-events:none}
+body.viewLock #g1,body.viewLock #g2,body.viewLock #g3,body.viewLock #lvBox,body.viewLock #brBox,body.viewLock #palmBox{opacity:.72}
+body.viewLock #editBanner{background:#E8EEF6;color:#1F4E86}
+body.viewLock #saveHere{background:#185FA5;color:#fff}
 #editBanner,#insertBanner{display:none;background:var(--acc-bg);color:var(--acc);font-size:13px;font-weight:600;padding:8px 12px;border-radius:8px;margin-bottom:10px}
 .rowFlex{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .miniBtn{font-size:13px;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--tx);font-family:inherit;white-space:nowrap}
@@ -317,7 +322,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v53</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v54</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -776,6 +781,7 @@ function intGirth(v){ const s = String(v == null ? "" : v).trim(); return /^\d+\
   if(n) store("gj_records", records);
 })();
 let editingId = null;
+let viewLock = false;        // 保存済みの樹木を見るだけで開いている（gj-v83）
 let insertMode = false;
 let listPage = 0;
 let sumSel = null;
@@ -1840,7 +1846,7 @@ function showListItem(i, noGuard){
   // その番号がすでに保存済みなら編集モードで開く
   const saved = routeRecords().find(r => r.no === it.no) || routeRecords().find(r => r.listNo === it.no);
   if(saved){
-    startEdit(saved.id, true);
+    startEdit(saved.id, true, true);
   } else {
     if(editingId) endEdit(true);
     clearTreeFields();
@@ -1930,8 +1936,8 @@ function fillFromList(){
 function loadIfSaved(){
   const saved = routeRecords().find(r => r.no === fullNo());
   if(saved){
-    startEdit(saved.id, true);
-    $("tnoNote").textContent = saved.no + " は保存済みです。直して上書きできます";
+    startEdit(saved.id, true, true);
+    $("tnoNote").textContent = saved.no + " は保存済みです。直すときは［✎ 編集する］";
     $("tnoNote").className = "note manual";
   }
   updateNavButtons();
@@ -2333,7 +2339,7 @@ function rcOpen(e){
   setView("input");
   const r = rcRec(e);
   if(!routeRecords().length) alert("この iPad には「" + route + "」の点検記録がありません。\n写真を撮り直すだけにして、この路線の CSV・写真ZIP は書き出さないでください（事務所PCの点検結果が足りない CSV で置き換わります）。\n撮った写真は［写真ZIP］ではなく、写真アプリなどで事務所へ送ってください。");
-  if(r) startEdit(r.id, true);
+  if(r) startEdit(r.id, true, true);
   else {
     const st = listState(), i = st ? st.items.findIndex(it => it.no === e.no) : -1;
     if(i >= 0 && getMode() === "list") showListItem(i, true);
@@ -2430,7 +2436,7 @@ function unsavedReason(){
 }
 /* 別の樹木へ移る前に呼ぶ。移ってよければ true */
 function guardLeave(){
-  if(!guardOn) return true;
+  if(!guardOn || viewLock) return true;     // 見るだけで開いている木は直していない
   const why = unsavedReason(); if(!why) return true;
   const no = fullNo();
   if(confirm("⚠ " + no + " の" + why + "がまだ保存されていません。\n\n［OK］保存してから移動します\n［キャンセル］保存しないで移動するか選べます")){
@@ -2535,6 +2541,10 @@ $("saveHere").onclick = ()=> saveAndMove(0);
 $("saveNext").onclick = ()=> saveAndMove(1);
 
 function saveAndMove(move){
+  if(viewLock){
+    if(move === 0){ setViewLock(false); toast("編集できます。直したら［上書き保存］"); return; }
+    moveOnly(move); return;          // 見るだけのときは保存し直さずに前後の樹木へ
+  }
   const no = fullNo();
   if(!$("office").value.trim() || !$("route").value.trim()){
     $("setPanel").open = true; toast("基本設定の点検事務所と路線名を入力してください"); return;
@@ -2689,7 +2699,27 @@ function saveAndMove(move){
   renderCnt(); renderSummary(); renderProgress(); updatePhotoButtons(); updateNavButtons();
   window.scrollTo({top:0, behavior:"smooth"});
 }
+/* 保存せずに前後の樹木へ（見るだけで開いているとき。gj-v83） */
+function moveOnly(move){
+  const st = listState(), listMode = getMode() === "list" && st && st.items.length;
+  const base = $("tno").value.trim(), hojo = $("hojo").value.trim(), no = fullNo();
+  if(listMode){
+    const i = findListIndex(base, hojo), from = i >= 0 ? i : st.idx;
+    if(from + move < 0 || from + move > st.items.length - 1) return;
+    showListItem(from + move);
+  } else {
+    const sp = $("sp").value;
+    endEdit(true); clearTreeFields();
+    const nh = hojo ? (move > 0 ? nextHojo(hojo) : prevHojo(hojo)) : "";
+    if(nh){ $("tno").value = base; $("hojo").value = nh; $("sp").value = sp; }
+    else { $("hojo").value = ""; $("tno").value = move > 0 ? nextNo(hojo ? base : no) : prevNo(hojo ? base : no); }
+    loadIfSaved();
+  }
+  renderCnt(); renderProgress(); updatePhotoButtons(); updateNavButtons();
+  window.scrollTo({top:0, behavior:"smooth"});
+}
 function clearTreeFields(){
+  if(viewLock) setViewLock(false);
   $("sp").value = ""; $("girth").value = ""; $("height").value = "";
   $("girthPrev").value = ""; $("girthDiff").textContent = "";
   $("memo").value = ""; $("dt").value = nowStr();
@@ -2703,7 +2733,15 @@ function clearTreeFields(){
 }
 
 /* quiet=true … リスト内を前後に動いた結果の呼び出し。路線の再読込やスクロールをしない */
-function startEdit(id, quiet){
+/* 見るだけ（保存済みの樹木を開いたとき）。指が当たって点検項目などが変わらないように */
+function setViewLock(on){
+  viewLock = !!on; document.body.classList.toggle("viewLock", viewLock);
+  const r = editingId ? records.find(x => x.id === editingId) : null;
+  if(!r) return;
+  $("editBanner").textContent = viewLock ? "🔒 " + r.no + " は保存済み（見るだけ）。直すときは下の［✎ 編集する］" : r.no + " を編集中（上書きされます）";
+  $("saveHere").textContent = viewLock ? "✎ 編集する" : "上書き保存";
+}
+function startEdit(id, quiet, lock){
   const r = records.find(x => x.id === id); if(!r) return;
   editingId = id; insertMode = false; $("insertBanner").style.display = "none";
   if(!quiet){
@@ -2736,6 +2774,7 @@ function startEdit(id, quiet){
   eda = Object.assign({}, r.eda || {}); edaTxt = r.edaTxt || "";
   $("editBanner").style.display = "block"; $("editBanner").textContent = r.no + " を編集中（上書きされます）";
   $("saveHere").textContent = "上書き保存"; $("cancelEdit").style.display = "block";
+  setViewLock(lock);
   if(!quiet){
     $("tnoNote").textContent = "編集中は番号を変更すると上書き保存されます"; $("tnoNote").className = "note manual";
   }
@@ -2745,7 +2784,7 @@ function startEdit(id, quiet){
 }
 /* quiet=true … 番号の再提案をせず、編集状態だけ解除する */
 function endEdit(quiet){
-  editingId = null;
+  editingId = null; setViewLock(false);
   $("editBanner").style.display = "none";
   $("saveHere").textContent = "この樹木"; $("cancelEdit").style.display = "none";
   if(quiet){ updateNavButtons(); return; }

@@ -1499,8 +1499,8 @@ async function importPack(f){
 const _show = window.showListItem;
 window.showListItem = function(i, noGuard){ _show(i, noGuard); if(fixing) setFixing(false); sync(); };
 const _edit = window.startEdit;
-window.startEdit = function(id, quiet){
-  _edit(id, quiet);
+window.startEdit = function(id, quiet, lock){
+  _edit(id, quiet, lock);      // lock＝見るだけで開く（gj-v83）
   const r = (typeof records !== "undefined") ? records.find(x => x.id === id) : null, st = listState();
   if(r && st && (r.office + "|" + r.route) === routeKey()){
     const i = st.items.findIndex(it => it.no === r.no || (r.listNo && it.no === r.listNo));

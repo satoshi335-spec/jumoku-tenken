@@ -209,6 +209,12 @@ body.selOpen #sheet{display:block}
 .thumbs .sep{align-self:center;font-size:11px;color:#888;writing-mode:vertical-rl;letter-spacing:1px}
 .tk{margin-top:10px;border:2px solid var(--pur);border-radius:12px;padding:8px 10px;background:var(--pur-bg)}
 .tk h4{margin:0 0 4px;font-size:14px;color:var(--pur)}
+/* 点検済みの木を開き直したときは見るだけ（v48。樹木点検 v54 と同じ）。［✎ 点検を直す］を押すまで点検の入力をタップできない */
+body.tkLock #tkItems,body.tkLock #lvBox,body.tkLock #br_tk,body.tkLock #tkChips,body.tkLock #tkNote,body.tkLock #tkClr{pointer-events:none}
+body.tkLock #tkItems,body.tkLock #lvBox,body.tkLock #br_tk,body.tkLock #tkChips{opacity:.72}
+#tkLockBar{display:none;align-items:center;gap:8px;flex-wrap:wrap;background:#E8EEF6;color:#1F4E86;font-size:13px;font-weight:600;border-radius:8px;padding:7px 10px;margin:4px 0 6px}
+body.tkLock #tkLockBar{display:flex}
+#tkEdit{margin-left:auto;font-size:15px;font-weight:700;padding:9px 16px;border-radius:9px;border:none;background:#185FA5;color:#fff}
 .tkres{font-size:13px;font-weight:700;color:var(--pur)}
 .nav{display:grid;grid-template-columns:1fr 1.5fr;gap:8px;margin-top:14px}
 .nav button{min-height:50px;border-radius:10px;font-size:15px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--tx)}
@@ -479,6 +485,7 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
 
     <div id="tkBox" class="tk" style="display:none">
       <h4>樹木点検</h4>
+      <div id="tkLockBar"><span>🔒 点検済み（見るだけ）</span><button id="tkEdit">✎ 点検を直す</button></div>
       <div class="tmRow"><span id="ageTxt2"></span></div>
       <div id="tkItems"></div>
       <div id="lvBox"><p class="lvHead">○にした項目の程度（A 軽度・B 処置が必要・C 緊急対応）。選ぶと特記事項に文が入ります</p><div id="lvList"></div></div>
@@ -704,7 +711,7 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
 <script>
 "use strict";
 if(navigator.standalone) document.documentElement.classList.add("standalone");
-const APP_VER = 47;
+const APP_VER = 48;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pad2 = n => String(n).padStart(2, "0");
@@ -764,6 +771,7 @@ R.trees = R.trees || {}; R.added = R.added || []; R.moved = R.moved || {}; R.ren
 let S = lsGet("nagano_set", {});   // 設定（地区・天候・点検者…）
 let opt = lsGet("nagano_opt", {tags: true, past: true});
 let selId = null, mode = null;     // mode: "add"|"move"|"pick"
+let tkLockId = null;               // 点検済みの木を開き直したとき：その木の点検は見るだけ（v48）
 let posMode = false;               // ［位置を直す］を押している間（決定のあと、続けて次の木を選べる）
 let photoMeta = [];                // [{key, name, no, kind, t, sent}]
 const V = {s: 1, tx: 0, ty: 0, r: 0};
@@ -1876,6 +1884,7 @@ function select(id, center, noGuard){
   setMode(null);
   const changed = selId !== id;
   selId = id;
+  if(changed){ const rr = recOf(id); tkLockId = rr && tkDone(rr) ? id : null; }   // 点検済みの木は見るだけで開く
   const d = distOf(t);
   if(d && d !== S.dist && pkg.project.districts.includes(d)){ S.dist = d; $("distSel").value = d; saveS(); updProg(); }
   document.body.classList.add("selOpen");
@@ -2360,6 +2369,7 @@ function tkResult(r){
 function renderTenken(){
   const r = recOf(selId);
   const ph = S.phase === "t";
+  document.body.classList.toggle("tkLock", !!selId && tkLockId === selId && ph);
   $("tkMsg").innerHTML = !ph && r.tenken ? "要点検（樹木点検の候補）です。樹木点検は監督職員に報告したあと、上の［樹木点検］に切り替えて入力します。" +
       "写真を1枚以上撮ってください（全景・被害部。監督職員への報告の写真帳に入ります）。" :
     ph && !r.tenken ? "この木は要点検ではありません。点検する場合は［毎木調査の入力を見る・直す］→［要樹木点検］。" : "";
@@ -2399,6 +2409,7 @@ $("tkNote").addEventListener("change", ()=>{
   const tk = recOf(selId).tk || {};
   rememberWords("tkNote", $("tkNote").value, Object.values(tk.auto || {}).concat(OBS_MEMO, HANGARE_TXT, BASSAI_TXT));
 });
+$("tkEdit").onclick = ()=>{ tkLockId = null; renderTenken(); toast("点検を直せます"); };
 /* 特記事項をすべて消す（v47。樹木点検 v51 と同じ）。押した直後は［元に戻す］ */
 let tkUndo = null;
 function tkUndoLabel(){ $("tkClr").textContent = tkUndo && tkUndo.id === selId ? "↩ 元に戻す" : "特記事項をすべて消す"; }
