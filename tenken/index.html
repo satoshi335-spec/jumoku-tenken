@@ -317,7 +317,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v52</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v53</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -760,6 +760,21 @@ let settings = load("gj_settings", {inspector:""});
 let last     = load("gj_last", {office:"",route:""});
 let modes    = load("gj_modes", {});
 let imports  = load("gj_imports", {});
+/* 幹周り（cm）は整数で記録する（gj-v82、2026-12-04）。小数（株立ちの×0.7・直接入力）は四捨五入 */
+function intGirth(v){ const s = String(v == null ? "" : v).trim(); return /^\d+\.\d+$/.test(s) ? String(Math.round(parseFloat(s))) : s; }
+/* 鳳土木の記録で、幹周りが小数で入っているものを整数に直す（株立ちの式「…×0.7＝52.5cm」も合わせる） */
+(function(){
+  let n = 0;
+  records.forEach(r => {
+    if(!/鳳/.test(r.office || "")) return;
+    const g = intGirth(r.girth);
+    if(g === String(r.girth == null ? "" : r.girth).trim()) return;
+    r.girth = g;
+    if(r.kabuNote) r.kabuNote = r.kabuNote.replace(/＝\d+\.\d+cm$/, "＝" + g + "cm");
+    n++;
+  });
+  if(n) store("gj_records", records);
+})();
 let editingId = null;
 let insertMode = false;
 let listPage = 0;
@@ -2117,7 +2132,7 @@ function kabuCalc(){
   if(!$("kabuChk").checked) return;
   const stems = stemVals();
   if(!stems.length){ $("girth").value = ""; $("kabuNote").textContent = ""; $("memoAutoHint").textContent = ""; return; }
-  const g = Math.round(stems.reduce((a,b) => a+b, 0) * 0.7 * 10) / 10;
+  const g = Math.round(stems.reduce((a,b) => a+b, 0) * 0.7);   // 整数cm（gj-v82。前は小数1桁）
   $("girth").value = g;
   $("kabuNote").textContent = kabuText(stems, g);
   $("memoAutoHint").textContent = "　※株立ちの計算式は自動で追記されます";
@@ -2592,10 +2607,10 @@ function saveAndMove(move){
     office: $("office").value.trim(), route: $("route").value.trim(),
     zumen: $("zumen").value.trim(), city: $("city").value.trim(), town: $("town").value.trim(),
     no, masu: $("tno").value.trim(), hojo: $("hojo").value.trim(),
-    sp: $("sp").value.trim(), girth: $("girth").value.trim(),
+    sp: $("sp").value.trim(), girth: intGirth($("girth").value),
     girthPrev: prevOverride != null ? prevOverride : $("girthPrev").value.trim(),
     listNo,             // リストのこの欄の樹木を、番号を直して保存した（同じ木）。リストの済の判定・図面の印に使う
-    kabu: stems, kabuNote: (kabuOn && stems.length) ? kabuText(stems, $("girth").value) : "",
+    kabu: stems, kabuNote: (kabuOn && stems.length) ? kabuText(stems, intGirth($("girth").value)) : "",
     dt: $("dt").value, items, memo: $("memo").value.trim(),
     lv: Object.fromEntries(Object.entries(lv).filter(([i]) => items[i] === "○")),
     autoTxt: Object.fromEntries(Object.entries(autoTxt).filter(([i]) => items[i] === "○")),
