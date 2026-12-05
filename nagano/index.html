@@ -711,7 +711,7 @@ textarea.inp{resize:none;line-height:1.5;min-height:52px}
 <script>
 "use strict";
 if(navigator.standalone) document.documentElement.classList.add("standalone");
-const APP_VER = 48;
+const APP_VER = 49;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pad2 = n => String(n).padStart(2, "0");
@@ -3734,7 +3734,7 @@ $("impBtn").onclick = ()=> $("impFile").click();
 $("impFile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if(f) importPkg(f); };
 async function share(blob, name){
   const file = new File([blob], name, {type: blob.type});
-  if(navigator.canShare && navigator.canShare({files: [file]})){ try{ await navigator.share({files: [file], title: name}); return true; }catch(e){ return false; } }
+  if(navigator.canShare && navigator.canShare({files: [file]})){ try{ await navigator.share({files: [file]}); return true; }catch(e){ return false; } }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   return true;
 }
@@ -3777,7 +3777,7 @@ async function saveBk(){
   const f = J.file;
   let ok = false;
   if(navigator.canShare && navigator.canShare({files: [f]})){
-    try{ await navigator.share({files: [f], title: f.name}); ok = true; }
+    try{ await navigator.share({files: [f]}); ok = true; }
     catch(e){
       if(e.name === "AbortError") toast("キャンセルしました（もう一度［保存する］を押せます）");
       else { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); ok = true; }
@@ -3868,7 +3868,7 @@ async function saveZip(ci){
   const f = J.ready.file;
   let ok = false;
   if(navigator.canShare && navigator.canShare({files: [f]})){
-    try{ await navigator.share({files: [f], title: f.name}); ok = true; }
+    try{ await navigator.share({files: [f]}); ok = true; }
     catch(e){
       if(e.name === "AbortError") toast("キャンセルしました（もう一度［保存する］を押せます）");
       else { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); ok = true; }

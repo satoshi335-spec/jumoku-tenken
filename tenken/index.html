@@ -322,7 +322,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v55</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v56</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -2920,7 +2920,7 @@ $("csvBtn").onclick = ()=>{
   const blob = new Blob([csv], {type:"text/csv"});
   const file = new File([blob], fname, {type:"text/csv"});
   if(navigator.canShare && navigator.canShare({files:[file]})){
-    navigator.share({files:[file], title:fname}).catch(() => dl(blob, fname));
+    navigator.share({files:[file]}).catch(() => dl(blob, fname));
   } else { dl(blob, fname); }
 };
 function dl(blob, fname){
@@ -3758,7 +3758,7 @@ async function saveZip(ci){
   const f = J.ready.file;
   let ok = false;
   if(navigator.canShare && navigator.canShare({files: [f]})){
-    try{ await navigator.share({files: [f], title: f.name}); ok = true; }
+    try{ await navigator.share({files: [f]}); ok = true; }
     catch(e){ if(e.name !== "AbortError"){ dl(f, f.name); ok = true; } }     // キャンセルなら、もう一度押せるよう残す
   } else { dl(f, f.name); ok = true; }
   if(zipJob !== J) return;

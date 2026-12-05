@@ -168,7 +168,7 @@ table.sum td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap;
 <body>
 <header>
   <div class="hdTop">
-    <h1>外観診断 <span style="font-size:11px;opacity:.7;font-weight:400">v9</span></h1>
+    <h1>外観診断 <span style="font-size:11px;opacity:.7;font-weight:400">v10</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -1326,7 +1326,7 @@ $("csvBtn").onclick = ()=>{
   const blob = new Blob([c.csv], {type:"text/csv"});
   const file = new File([blob], c.fname, {type:"text/csv"});
   if(navigator.canShare && navigator.canShare({files:[file]})){
-    navigator.share({files:[file], title:c.fname}).catch(() => dl(blob, c.fname));
+    navigator.share({files:[file]}).catch(() => dl(blob, c.fname));
   } else { dl(blob, c.fname); }
 };
 /* ブロックの診断CSV（{csv, fname}）。記録が無ければ null。写真ZIPにも同じものを入れる */
@@ -2034,7 +2034,7 @@ async function saveZip(ci){
   const f = J.ready.file;
   let ok = false;
   if(navigator.canShare && navigator.canShare({files: [f]})){
-    try{ await navigator.share({files: [f], title: f.name}); ok = true; }
+    try{ await navigator.share({files: [f]}); ok = true; }
     catch(e){ if(e.name !== "AbortError"){ dl(f, f.name); ok = true; } }     // キャンセルなら、もう一度押せるよう残す
   } else { dl(f, f.name); ok = true; }
   if(zipJob !== J) return;

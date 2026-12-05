@@ -356,7 +356,7 @@ td.chg{background:#FFF3A0!important;font-weight:600}
 <script>
 "use strict";
 if(navigator.standalone) document.documentElement.classList.add("standalone");   // 古いiOSは display-mode が効かないため
-const APP_VER = 17;   // このファイルを直したら1つ増やす
+const APP_VER = 18;   // このファイルを直したら1つ増やす
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const MEMO_CHIPS = ["新植", "植替え", "枯死", "衰弱", "傾斜", "根上がり", "支障物あり", "工事中", "番号違い"];
@@ -1549,7 +1549,7 @@ $("rsFile").addEventListener("change", async e => {
 function share(blob, fname){
   const file = new File([blob], fname, {type: blob.type});
   if(navigator.canShare && navigator.canShare({files: [file]})){
-    navigator.share({files: [file], title: fname}).catch(err => { if(err.name !== "AbortError") dl(blob, fname); });
+    navigator.share({files: [file]}).catch(err => { if(err.name !== "AbortError") dl(blob, fname); });
   } else dl(blob, fname);
 }
 function dl(blob, fname){

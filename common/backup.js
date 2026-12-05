@@ -243,7 +243,7 @@ async function savePart(ci, box, msg){
   const f = J.ready.file;
   let ok = false;
   if(navigator.canShare && navigator.canShare({files: [f]})){
-    try{ await navigator.share({files: [f], title: f.name}); ok = true; }
+    try{ await navigator.share({files: [f]}); ok = true; }
     catch(e){ if(e.name !== "AbortError"){ download(f); ok = true; } }
   } else { download(f); ok = true; }
   if(job !== J) return;

@@ -1418,7 +1418,7 @@ async function exportResultPdf(){
 $z("zPdfSave").onclick = async ()=>{
   const f = pdfFile; if(!f) return;
   if(navigator.canShare && navigator.canShare({files: [f]})){
-    try{ await navigator.share({files: [f], title: f.name}); }
+    try{ await navigator.share({files: [f]}); }
     catch(e){ if(e.name === "AbortError") return; pdfDownload(f); }
   } else pdfDownload(f);
   pdfDlg.classList.remove("show"); pdfFile = null;
