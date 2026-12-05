@@ -215,6 +215,11 @@ function buildIndex(){
 /* 現場で直した位置（路線ごと・樹木ごと）。{路線キー: {"図面|桝|補助": {z,x,y,m,h}}} */
 let FIX = load("gj_zfix", {});
 function fixesFor(){ return FIX[rKey] || {}; }
+/* 現場で直した位置・追加した木の位置（点検CSVの「位置図面・位置X・位置Y」に書く。PCの見比べ画面で使う。gj-v84〜）。無ければ null */
+function fixOf(route, z, m, h){
+  const f = (FIX[route] || {})[keyOf(z, m, h)];
+  return f && f.x != null ? {z: f.z, x: Math.round(f.x * 10) / 10, y: Math.round(f.y * 10) / 10} : null;
+}
 /* 図面上の位置の一覧（現場で直した位置があればそちらを使う。図面に無かった樹木も、置けば出る） */
 function allPos(){
   if(!R) return [];
@@ -1527,7 +1532,7 @@ window.applyImport = function(items){ _import(items); buildIndex(); schedule(); 
 $("office").addEventListener("change", ()=> loadRoute());
 $("route").addEventListener("change", ()=> loadRoute());
 
-window.SysZumen = {VERSION: ZVER, reload: loadRoute, sync, routePdf: (key) => makeRoutePdf(key, null), addSaved, removeAddedNo};
+window.SysZumen = {VERSION: ZVER, reload: loadRoute, sync, routePdf: (key) => makeRoutePdf(key, null), addSaved, removeAddedNo, fixOf};
 layoutTop();
 loadRoute().then(()=> sync());
 })();

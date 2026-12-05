@@ -322,7 +322,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v54</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v55</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -2883,22 +2883,30 @@ function boardFix(r){
   const k = r.office + "|" + r.route;
   return [...new Set(photosFor(k, r.no).map(m => m.board).filter(b => b && b !== r.no))].join("・");
 }
+/* 図面で直した位置（現場で追加した木を含む）。直していなければ null＝PCは点検データ（台帳）の位置を使う */
+function zFixOf(r){
+  const Z = window.SysZumen;
+  if(!Z || !Z.fixOf) return null;
+  const m = (r.masu != null && r.masu !== "") ? r.masu : splitHojo(r.no).base;
+  const h = (r.hojo != null && r.hojo !== "") ? r.hojo : splitHojo(r.no).hojo;
+  try{ return Z.fixOf(r.office + "|" + r.route, r.zumen || "", m, h); }catch(e){ return null; }
+}
 function csvField(v){ v = String(v ?? ""); return /[",\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v; }
 /* 路線の点検CSV（CSV書き出し・写真ZIPに同梱）。記録が無ければ null */
 function buildCsv(key){
   const rr = records.filter(r => (r.office + "|" + r.route) === key).sort((a,b) => a.created - b.created);
   if(!rr.length) return null;
   const head = ["点検事務所","路線名","図面番号","樹木番号","補助番号","樹木名","幹周り(cm)","前回幹周り(cm)","市名","町名","点検日時","点検者",
-    ...ITEMS.map(i => i.csv), "特記事項","判定","写真枚数","要伐採","要経過観察","半枯れ","記録番号","黒板文字訂正","写真ファイル","ヤシ類点検","樹高(m)"];
-  const rows = rr.map(r => [r.office, r.route, r.zumen || "",
+    ...ITEMS.map(i => i.csv), "特記事項","判定","写真枚数","要伐採","要経過観察","半枯れ","記録番号","黒板文字訂正","写真ファイル","ヤシ類点検","樹高(m)","位置図面","位置X","位置Y"];
+  const rows = rr.map(r => { const fx = zFixOf(r); return [r.office, r.route, r.zumen || "",
     (r.masu != null && r.masu !== "") ? r.masu : splitHojo(r.no).base,
     (r.hojo != null && r.hojo !== "") ? r.hojo : splitHojo(r.no).hojo,
     r.sp, r.girth || "", r.girthPrev || "", r.city || "", r.town || "",
     (r.dt || "").replace("T"," "), settings.inspector, ...ITEMS.map((_, i) => r.items[i] || ""), csvMemo(r), judgeOf(r.items, r.sp, r.lv, r.bassai, r.hangare), photosOf(r.items, r.sp), r.bassai ? "○" : "",
     judgeOf(r.items, r.sp, r.lv, r.bassai, r.hangare) === JUDGE_OBS ? "○" : "", r.hangare ? "○" : "", r.no, boardFix(r), pdb ? photosFor(r.office + "|" + r.route, r.no).map(m => m.filename).sort().join("・") : "",
     (r.palm || []).map(k => { const p = PALM.find(x => x.k === k); return p ? k + " " + p.label : k; }).join("、"),
-    r.height || ""]
-    .map(csvField).join(","));
+    r.height || "", fx ? fx.z : "", fx ? fx.x : "", fx ? fx.y : ""]
+    .map(csvField).join(","); });
   const csv = "\uFEFF" + [head.map(csvField).join(","), ...rows].join("\r\n");
   const d = new Date();
   const [ko, kr] = key.split("|");
