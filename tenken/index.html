@@ -56,6 +56,9 @@ body.noTree .tmRow{display:none}
 .emptyBtn.on{background:var(--tx2);color:#fff;border-color:var(--tx2);font-weight:600}
 body.noTree .itm,body.noTree #girth,body.noTree .kabuRow,body.noTree #kabuBox{opacity:.35;pointer-events:none}
 #listBody tr.picked{background:var(--acc-bg)}
+#listCard{scroll-margin-top:calc(100px + env(safe-area-inset-top))}
+#sumUndoneBtn{background:#fff;border:1px solid #E07B00;color:#A85A00;font-family:inherit}
+#listFilter button.on{background:var(--g);color:#fff;border-color:var(--g)}
 #listBody td.chk{text-align:center;font-size:17px;cursor:pointer;user-select:none;width:34px}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .itm{font-size:14px;min-height:52px;padding:8px 6px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--tx);line-height:1.35;font-family:inherit}
@@ -322,7 +325,7 @@ body.palm:not(.noTree) #palmBox{display:block}
 <body>
 <header>
   <div class="hdTop">
-    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v56</span></h1>
+    <h1>樹木点検 <span style="font-size:11px;opacity:.7;font-weight:400">v57</span></h1>
     <div id="hdInfo"></div>
   </div>
   <div class="tabs">
@@ -583,6 +586,7 @@ body.palm:not(.noTree) #palmBox{display:block}
     <div class="sumChip" style="background:var(--ng-bg);color:var(--ng-tx)"><b id="sumNg">0</b>外観診断</div>
     <div class="sumChip" style="background:var(--obs-bg);color:var(--obs-tx)"><b id="sumObs">0</b>要経過観察</div>
     <div class="sumChip" style="background:#EAE8E0;color:var(--tx2)"><b id="sumKara">0</b>空桝・伐採済等</div>
+    <button type="button" class="sumChip" id="sumUndoneBtn" style="display:none"><b id="sumUndone">0</b>未点検を見る ▼</button>
   </div>
   <div class="card">
     <div class="rowFlex">
@@ -606,6 +610,10 @@ body.palm:not(.noTree) #palmBox{display:block}
     <div class="rowFlex">
       <span style="font-size:14px;font-weight:600">取込リストの点検状況</span>
       <span id="pageInfo" class="note" style="margin:0"></span>
+    </div>
+    <div id="listFilter" style="display:flex;gap:6px;margin:8px 0">
+      <button type="button" class="miniBtn" id="lfAll">すべて</button>
+      <button type="button" class="miniBtn" id="lfUndone">未点検だけ</button>
     </div>
     <div class="tblWrap">
       <table class="sum" style="min-width:360px">
@@ -784,6 +792,8 @@ let editingId = null;
 let viewLock = false;        // 保存済みの樹木を見るだけで開いている（gj-v83）
 let insertMode = false;
 let listPage = 0;
+let listUndone = false;      // 一覧の点検状況：未点検だけを出す（v57）
+let listKey = "";            // 点検状況に出している路線（変わったら選択を外す）
 let sumSel = null;
 
 ITEMS.forEach((it,i)=>{
@@ -1312,29 +1322,50 @@ function jumpTo(i){
   updateModeUI(); setView("input"); showListItem(i, true);
   window.scrollTo({top:0, behavior:"smooth"});
 }
+/* 点検状況に出す樹木（リストの何番目か）。undone＝未点検（図面の「未点検」・進み具合と同じ数え方） */
+function listView(st){
+  const done = new Set();
+  sumRecords().forEach(r => { done.add(r.no); if(r.listNo) done.add(r.listNo); });
+  const undone = new Set();
+  st.items.forEach((it, i) => { if(!listItemDone(it, done)) undone.add(i); });
+  return {undone, idx: listUndone ? [...undone] : st.items.map((_, i) => i)};
+}
+function setListUndone(on){
+  listUndone = on; listPage = 0; picked.clear(); rangeFirst = null;
+  renderListTable();
+}
+$("lfAll").onclick = () => setListUndone(false);
+$("lfUndone").onclick = () => setListUndone(true);
+$("sumUndoneBtn").onclick = ()=>{ setListUndone(true); $("listCard").scrollIntoView({behavior:"smooth", block:"start"}); };
 function renderListTable(){
   const st = sumListState();
   if(!st || !st.items.length){ $("listCard").style.display = "none"; return; }
   $("listCard").style.display = "block";
-  const doneSet = new Set(sumRecords().map(r => r.no));
-  const total = st.items.length;
-  const pages = Math.ceil(total / 100);
+  // 選んだ印はリストの何番目かで覚えているので、路線が変わったら外す（別の路線の樹木をまとめて記録しないように）
+  if(listKey !== sumKey()){ listKey = sumKey(); picked.clear(); rangeFirst = null; }
+  const view = listView(st), total = view.idx.length;
+  if(listUndone) [...picked].forEach(i => { if(!view.undone.has(i)) picked.delete(i); });   // 見えていない樹木は選ばない
+  $("lfAll").textContent = "すべて " + st.items.length;
+  $("lfUndone").textContent = "未点検だけ " + view.undone.size;
+  $("lfAll").classList.toggle("on", !listUndone);
+  $("lfUndone").classList.toggle("on", listUndone);
+  const pages = Math.max(1, Math.ceil(total / 100));
   if(listPage >= pages) listPage = pages - 1;
   if(listPage < 0) listPage = 0;
   const from = listPage * 100, to = Math.min(from + 100, total);
-  $("pageInfo").textContent = (from+1) + "〜" + to + " / " + total + " 件（" + (listPage+1) + "/" + pages + " ページ）";
+  $("pageInfo").textContent = !total ? "0 件" : (from+1) + "〜" + to + " / " + total + " 件（" + (listPage+1) + "/" + pages + " ページ）";
   $("prevPage").disabled = listPage === 0;
   $("nextPage").disabled = listPage >= pages - 1;
   $("prevPage").style.opacity = listPage === 0 ? .4 : 1;
   $("nextPage").style.opacity = listPage >= pages - 1 ? .4 : 1;
   const tb = $("listBody"); tb.innerHTML = "";
-  const savedByNo = {};
-  sumRecords().forEach(r => { savedByNo[r.no] = r; });
-  st.items.slice(from, to).forEach((it, k)=>{
-    const i = from + k;
-    const isDone = listItemDone(it, doneSet);
+  if(!total) tb.innerHTML = '<tr><td colspan="6" style="color:var(--ok-tx);font-weight:600;padding:14px">未点検の樹木はありません</td></tr>';
+  const recOfNo = recMap(sumRecords());      // 番号を直して保存した樹木は、リストの元の番号でも引く
+  view.idx.slice(from, to).forEach(i=>{
+    const it = st.items[i];
+    const isDone = !view.undone.has(i);
     const gone = goneReason(it);
-    const rec = savedByNo[it.no];
+    const rec = recOfNo.get(it.no);
     // 状態…点検済（空桝ならその内容）／台帳で伐採などになっていればその内容／未
     let label, style;
     if(isDone){
@@ -1376,11 +1407,12 @@ function togglePick(i){
       return;
     }
     const a = Math.min(rangeFirst, i), b = Math.max(rangeFirst, i);
-    for(let k = a; k <= b; k++) picked.add(k);
+    const hit = listView(sumListState()).idx.filter(k => k >= a && k <= b);      // 未点検だけのときは、間の点検済みは選ばない
+    hit.forEach(k => picked.add(k));
     rangeFirst = null; rangeMode = false;
     $("rangeBtn").classList.remove("pri");
     renderListTable();
-    toast((b - a + 1) + "本を選びました");
+    toast(hit.length + "本を選びました");
     return;
   }
   if(picked.has(i)) picked.delete(i); else picked.add(i);
@@ -1393,8 +1425,7 @@ $("rangeBtn").onclick = ()=>{
 };
 $("pickPageBtn").onclick = ()=>{
   const st = sumListState(); if(!st) return;
-  const from = listPage * 100, to = Math.min(from + 100, st.items.length);
-  for(let i = from; i < to; i++) picked.add(i);
+  listView(st).idx.slice(listPage * 100, listPage * 100 + 100).forEach(i => picked.add(i));
   renderListTable();
 };
 $("pickClearBtn").onclick = ()=>{ picked.clear(); rangeFirst = null; renderListTable(); };
@@ -2827,6 +2858,9 @@ function renderSummary(){
   $("sumKara").textContent = rr.filter(r => isNoTree(r.sp)).length;
   $("sumTitle").textContent = (sumKey().split("|")[1] || "路線未設定") + " の一覧";
   renderListTable();
+  const nUn = ls && ls.items && ls.items.length ? listView(ls).undone.size : 0;
+  $("sumUndoneBtn").style.display = nUn ? "" : "none";
+  $("sumUndone").textContent = nUn;
   const tb = $("sumBody"); tb.innerHTML = "";
   rr.forEach((r,i)=>{
     const j = jd[i];
