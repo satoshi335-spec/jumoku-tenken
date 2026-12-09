@@ -67,6 +67,9 @@ body.zOn #zCard{display:block}
 .ztag{position:absolute;left:0;top:0;font-size:11px;line-height:15px;height:15px;font-weight:600;color:#7a2a00;background:rgba(255,255,255,.88);padding:0 3px;border-radius:3px;white-space:nowrap;box-sizing:border-box}
 .ztag.zcurtag{color:#185FA5;z-index:2;box-shadow:0 0 0 1px #185FA5}
 .zlead{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.zmk.colmk,.ztag.colt{z-index:4}
+.zcolbg{position:absolute;z-index:3;background:rgba(255,255,255,.93);border:1px solid #D8D6CC;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.zcolbg span{position:absolute;left:8px;top:3px;font-size:11px;font-weight:700;color:#7a2a00}
 .zlead line{stroke:#7a2a00;stroke-width:1;opacity:.75}
 #zLegend{position:absolute;left:6px;bottom:6px;right:6px;width:fit-content;background:rgba(255,255,255,.92);border-radius:8px;padding:4px 8px;font-size:12px;line-height:1.9;z-index:5}
 #zLegend:empty{display:none}
@@ -233,10 +236,10 @@ function allPos(){
   colLayout(out);
   return out;
 }
-/* 位置未確定の樹木（まだ置いていない木）は、図面の外の右側に番号順で縦に並べる（gj-v87、2026-12-09 ユーザー指示）。
-   図面の上に並べると図面の線や文字が隠れ、どれを置いたか分かりにくかった。p.col＝右の列に並べた木 */
-const COL_ROWS = 12;
-function colSpec(d){ const step = d.h / (COL_ROWS + 1); return {step, colW: step * 4.2, x0: d.w + step * 1.2}; }
+/* 位置未確定の樹木（まだ置いていない木）は、画面の右端に番号順で縦に並べる（gj-v87〜、2026-12-09 ユーザー指示）。
+   図面の上に並べると図面の線や文字が隠れ、どれを置いたか分かりにくかった。
+   gj-v88：右の列は画面に固定（図面を拡大・移動しても動かない）。p.col＝右の列の木、p.slot＝列の何番目か（置いた木も数える）、p.slots＝列の数 */
+const COL_ROWH = 26, COL_W = 92;
 function colLayout(out){
   const by = {}, posU = new Set((R.pos || []).filter(p => p.u).map(p => keyOf(p.kz || p.z, p.m, p.h)));
   // 場所は置いた木も含めた順番で決める（置いても残りの木の場所が動かない。置いた木の所は空く）
@@ -244,22 +247,28 @@ function colLayout(out){
   Object.keys(by).forEach(z => {
     const d = R.drawings.find(x => nz(x.zumen) === z);
     if(!d) return;
-    const c = colSpec(d), io = p => { const i = idxOf.get(p.k); return i == null ? 1e9 : i; };
+    const io = p => { const i = idxOf.get(p.k); return i == null ? 1e9 : i; }, all = by[z].length;
     by[z].sort((a, b) => io(a) - io(b)).forEach((p, n) => {
       if(p.moved) return;
-      p.x = c.x0 + Math.floor(n / COL_ROWS) * c.colW;
-      p.y = c.step * (n % COL_ROWS + 1);
-      p.col = true;
+      p.col = true; p.slot = n; p.slots = all;
     });
   });
 }
-/* この図面の右の列の幅（画像px。拡大の初期値で列も入れる） */
-function colExtra(z){
-  const d = R && R.drawings.find(x => nz(x.zumen) === nz(z));
-  if(!d) return 0;
-  const xs = posOnDrawing(z).filter(p => p.col).map(p => p.x);
-  if(!xs.length) return 0;
-  return Math.max(...xs) - d.w + colSpec(d).colW;
+/* 右の列の枠（画面の座標）。上は操作の帯の下、下は凡例の上まで */
+function colBox(slots, vs){
+  vs = vs || vsize();
+  const bar = $z("zFixBar"), lg = $z("zLegend");
+  const top = (bar && bar.offsetHeight ? bar.offsetTop + bar.offsetHeight : 0) + 8 + 18;      // 18＝見出し「位置未確定」
+  const bottom = vs.h - (lg && lg.offsetHeight ? lg.offsetHeight + 12 : 8);
+  const rows = Math.max(3, Math.floor((bottom - top) / COL_ROWH));
+  const cols = Math.ceil(slots / rows);
+  const w = cols * COL_W;
+  return {top, rows, cols, x0: vs.w - 6 - w, w, h: Math.min(slots, rows) * COL_ROWH};
+}
+/* 右の列の木の画面の位置（印の中心） */
+function colScreen(p, vs){
+  const b = colBox(p.slots, vs);
+  return {x: b.x0 + Math.floor(p.slot / b.rows) * COL_W + 14, y: b.top + (p.slot % b.rows) * COL_ROWH + COL_ROWH / 2};
 }
 /* 続けて直す：この図面で次に置く位置未確定の樹木（リストの順で after の次、無ければ最初） */
 function nextUnsure(after){
@@ -369,9 +378,10 @@ function rdim(){ const a = V.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s =
 function fitView(){
   const vs = vsize(), rd = rdim();
   if(!rd.w || !vs.w) return;
-  const ex = V.rot ? 0 : colExtra(dz);      // 右の列（位置未確定の樹木）も入るように
-  V.s = Math.min(vs.w / (rd.w + ex), vs.h / rd.h) * 0.97;
-  V.tx = vs.w / 2 - ex * V.s / 2; V.ty = vs.h / 2;
+  // 右の列（位置未確定）があれば、図面はその左に収める
+  const ps = V.rot ? [] : posOnDrawing(dz).filter(p => p.col), pw = ps.length ? colBox(ps[0].slots, vs).w + 12 : 0;
+  V.s = Math.min((vs.w - pw) / rd.w, vs.h / rd.h) * 0.97;
+  V.tx = (vs.w - pw) / 2; V.ty = vs.h / 2;
 }
 function applyView(){
   $z("zStage").style.transform = "translate(" + V.tx + "px," + V.ty + "px) scale(" + V.s + ") rotate(" + V.rot + "deg) translate(" + (-V.w / 2) + "px," + (-V.h / 2) + "px)";
@@ -468,6 +478,7 @@ function renderMarks(){
   let html = "";
   const tagReq = [], obst = [];     // 番号札（あとで重ならない所に置く）と印
   const seen = new Map();   // 同じ位置に複数の樹木（1つの桝に数本）→ 少しずらして並べる
+  let colN = 0;             // 右の列（位置未確定）の数
   posOnDrawing(dz).forEach(p => {
     const i = idxOf.get(p.k);
     if(i == null) return;
@@ -475,18 +486,22 @@ function renderMarks(){
     cnt[s]++;
     if((done.get(st.items[i].no) || {}).bassai) cnt.cut = (cnt.cut || 0) + 1;     // 要伐採（図面全体の本数）
     if(p.u && !p.moved) cnt.u = (cnt.u || 0) + 1;
-    const k = Math.round(p.x) + "," + Math.round(p.y);
-    const n = seen.get(k) || 0; seen.set(k, n + 1);
-    let q = toScreen(p.x, p.y);
-    q = {x: q.x + n * (d * 0.75), y: q.y};
+    let q;
+    if(p.col){ q = colScreen(p, vs); colN = Math.max(colN, p.slots); }       // 右の列：画面に固定
+    else {
+      const k = Math.round(p.x) + "," + Math.round(p.y);
+      const n = seen.get(k) || 0; seen.set(k, n + 1);
+      q = toScreen(p.x, p.y);
+      q = {x: q.x + n * (d * 0.75), y: q.y};
+    }
     if(q.x < -40 || q.y < -40 || q.x > vs.w + 40 || q.y > vs.h + 40) return;
     const isCur = i === cur && !fixing && !addMode && !mvMode, isSel = !!(fixSel && fixSel.k === p.k) || !!(mvSel && mvSel.k === p.k);
     if(!markShown(s, p, done.get(st.items[i].no), isCur || isSel || fixing || mvMode)) return;
     const isInc = incNos.has(st.items[i].no) && !lgHidden("inc");
-    const dd = (isCur || isSel) ? d + 8 : d;
+    const dd = p.col ? ((isCur || isSel) ? 22 : 16) : (isCur || isSel) ? d + 8 : d;
     obst.push({x: q.x, y: q.y, r: dd / 2});
     html += '<div class="zmk ' + s + (isCur ? " cur" : "") + (isSel ? " sel" : "") + (p.moved ? " moved" : "") +
-            (p.added ? " added" : "") + (p.u && !p.moved ? " unsure" : "") + (isInc ? " inc" : "") +
+            (p.added ? " added" : "") + (p.u && !p.moved ? " unsure" : "") + (isInc ? " inc" : "") + (p.col ? " colmk" : "") +
             '" style="width:' + dd + 'px;height:' + dd + 'px;transform:translate(' + (q.x - dd / 2) + 'px,' + (q.y - dd / 2) + 'px)"></div>';
     const rec = done.get(st.items[i].no);
     if(rec && rec.bassai && !lgHidden("cut")){
@@ -508,6 +523,11 @@ function renderMarks(){
       tagReq.push(tq);
     }
   });
+  // 右の列の下地（画面に固定。図面の印の上に重ねる）
+  if(colN){
+    const b = colBox(colN, vs);
+    html = '<div class="zcolbg" style="left:' + (b.x0 - 4) + 'px;top:' + (b.top - 22) + 'px;width:' + (b.w + 4) + 'px;height:' + (b.h + 26) + 'px"><span>位置未確定</span></div>' + html;
+  }
   // 番号札：ほかの札・印と重ならない所に置く。離して置いた札は引出線で印とつなぐ
   if(tagReq.length){
     const fixedT = tagReq.filter(t => t.fixed);
@@ -515,7 +535,7 @@ function renderMarks(){
     let lines = "";
     tagReq.forEach(t => {
       if(t.lead){ const L = leadLine(t); lines += '<line x1="' + L.x1.toFixed(1) + '" y1="' + L.y1.toFixed(1) + '" x2="' + L.x2.toFixed(1) + '" y2="' + L.y2.toFixed(1) + '"/>'; }
-      html += '<div class="ztag' + (t.cur ? " zcurtag" : "") + '" style="transform:translate(' + t.lx.toFixed(1) + 'px,' + t.ly.toFixed(1) + 'px)">' + esc(t.text) + '</div>';
+      html += '<div class="ztag' + (t.cur ? " zcurtag" : "") + (t.fixed ? " colt" : "") + '" style="transform:translate(' + t.lx.toFixed(1) + 'px,' + t.ly.toFixed(1) + 'px)">' + esc(t.text) + '</div>';
     });
     if(lines) html = '<svg class="zlead" width="' + vs.w + '" height="' + vs.h + '">' + lines + '</svg>' + html;
   }
@@ -575,13 +595,19 @@ function treesNear(sx, sy){
   posOnDrawing(dz).forEach(p => {
     const i = idxOf.get(p.k); if(i == null) return;
     if(st0 && !fixing && !mvMode && !markShown(statusOf(i, done0), p, done0.get(st0.items[i].no), i === st0.idx)) return;
+    if(p.col){       // 右の列：印と番号の行のどこを押しても
+      const q = colScreen(p);
+      if(sx >= q.x - 14 && sx <= q.x - 14 + COL_W && Math.abs(sy - q.y) <= COL_ROWH / 2) out.push({i, dist: Math.abs(sy - q.y), k: "col" + p.slot, key: p.k, col: true});
+      return;
+    }
     const k = Math.round(p.x) + "," + Math.round(p.y);
     const n = seen.get(k) || 0; seen.set(k, n + 1);
     const q = toScreen(p.x, p.y);
     const dist = Math.hypot(q.x + n * (d * 0.75) - sx, q.y - sy);
     if(dist <= lim + n * d * 0.75) out.push({i, dist, k, key: p.k});
   });
-  return out.sort((a, b) => a.dist - b.dist);
+  const c = out.filter(x => x.col);
+  return c.length ? c.slice(0, 1) : out.sort((a, b) => a.dist - b.dist);      // 右の列が前にある
 }
 /* 近くの樹木を1本に決める（数本あれば一覧から選ぶ）→ done(リストの何番目か) */
 function chooseNear(sx, sy, done){
@@ -623,14 +649,20 @@ function tapAt(sx, sy){
     }
     if(fixSel){
       // 図面の外（右の列）をタップしたら、その木を選び直す（続けて直している途中で順番を変えるとき）
-      const ip = toImage(sx, sy);
-      if((ip.x < 0 || ip.y < 0 || ip.x > V.w || ip.y > V.h) && chooseNear(sx, sy, i => selectFix(i))) return;
+      if(treesNear(sx, sy).some(x => x.col)){ chooseNear(sx, sy, i => selectFix(i)); return; }
+      if(inColBox(sx, sy)) return;        // 右の列の空いた所：図面に置かない
       placeFix(sx, sy); return;
     }
     if(!chooseNear(sx, sy, i => selectFix(i))) toast("動かす樹木の印をタップしてください");
     return;
   }
   chooseNear(sx, sy, i => pick(i));
+}
+function inColBox(sx, sy){
+  const ps = posOnDrawing(dz).filter(p => p.col);
+  if(!ps.length) return false;
+  const b = colBox(ps[0].slots);
+  return sx >= b.x0 - 4 && sy >= b.top - 22 && sy <= b.top + b.h + 4;
 }
 function hideChoose(){ $z("zChoose").style.display = "none"; }
 
@@ -1046,6 +1078,7 @@ async function sync(force){
     schedule(); return;
   }
   if(nz(p.z) !== nz(dz)) await showDrawing(p.z, false);
+  if(p.col){ schedule(); return; }        // 位置未確定（右の列）：図面は動かさない
   const q = toScreen(p.x, p.y), vs = vsize(), m = 50;
   if(force || q.x < m || q.y < m || q.x > vs.w - m || q.y > vs.h - m) centerOnPos(p, force ? 0.35 : null);   // 一覧などから開いたときは、樹木の番号が読める大きさまで拡大
   else schedule();
