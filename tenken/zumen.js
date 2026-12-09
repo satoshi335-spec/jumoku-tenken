@@ -230,7 +230,43 @@ function allPos(){
     return f ? {z: f.z, m: p.m, h: p.h, x: f.x, y: f.y, k, moved: true} : Object.assign({k}, p);
   });
   Object.keys(fx).forEach(k => { if(!seen.has(k)){ const f = fx[k]; out.push({z: f.z, m: f.m, h: f.h, x: f.x, y: f.y, k, moved: !f.add, added: !!f.add, u: !!f.u}); } });
+  colLayout(out);
   return out;
+}
+/* 位置未確定の樹木（まだ置いていない木）は、図面の外の右側に番号順で縦に並べる（gj-v87、2026-12-09 ユーザー指示）。
+   図面の上に並べると図面の線や文字が隠れ、どれを置いたか分かりにくかった。p.col＝右の列に並べた木 */
+const COL_ROWS = 12;
+function colSpec(d){ const step = d.h / (COL_ROWS + 1); return {step, colW: step * 4.2, x0: d.w + step * 1.2}; }
+function colLayout(out){
+  const by = {}, posU = new Set((R.pos || []).filter(p => p.u).map(p => keyOf(p.kz || p.z, p.m, p.h)));
+  // 場所は置いた木も含めた順番で決める（置いても残りの木の場所が動かない。置いた木の所は空く）
+  out.forEach(p => { if(p.u || (p.moved && posU.has(p.k))) (by[nz(p.z)] = by[nz(p.z)] || []).push(p); });
+  Object.keys(by).forEach(z => {
+    const d = R.drawings.find(x => nz(x.zumen) === z);
+    if(!d) return;
+    const c = colSpec(d), io = p => { const i = idxOf.get(p.k); return i == null ? 1e9 : i; };
+    by[z].sort((a, b) => io(a) - io(b)).forEach((p, n) => {
+      if(p.moved) return;
+      p.x = c.x0 + Math.floor(n / COL_ROWS) * c.colW;
+      p.y = c.step * (n % COL_ROWS + 1);
+      p.col = true;
+    });
+  });
+}
+/* この図面の右の列の幅（画像px。拡大の初期値で列も入れる） */
+function colExtra(z){
+  const d = R && R.drawings.find(x => nz(x.zumen) === nz(z));
+  if(!d) return 0;
+  const xs = posOnDrawing(z).filter(p => p.col).map(p => p.x);
+  if(!xs.length) return 0;
+  return Math.max(...xs) - d.w + colSpec(d).colW;
+}
+/* 続けて直す：この図面で次に置く位置未確定の樹木（リストの順で after の次、無ければ最初） */
+function nextUnsure(after){
+  const ps = posOnDrawing(dz).filter(p => p.col && idxOf.get(p.k) != null);
+  if(!ps.length) return null;
+  const io = p => idxOf.get(p.k);
+  return ps.find(p => io(p) > after) || ps[0];
 }
 /* 現場で追加した樹木（図面・リストに無かった樹木）。点検データを取り込み直しても残すため別に持つ
    {路線キー: {"図面|桝|補助": {item: リストの1行, after: "直前の樹木のキー"}}} */
@@ -333,8 +369,9 @@ function rdim(){ const a = V.rot * Math.PI / 180, c = Math.abs(Math.cos(a)), s =
 function fitView(){
   const vs = vsize(), rd = rdim();
   if(!rd.w || !vs.w) return;
-  V.s = Math.min(vs.w / rd.w, vs.h / rd.h) * 0.97;
-  V.tx = vs.w / 2; V.ty = vs.h / 2;
+  const ex = V.rot ? 0 : colExtra(dz);      // 右の列（位置未確定の樹木）も入るように
+  V.s = Math.min(vs.w / (rd.w + ex), vs.h / rd.h) * 0.97;
+  V.tx = vs.w / 2 - ex * V.s / 2; V.ty = vs.h / 2;
 }
 function applyView(){
   $z("zStage").style.transform = "translate(" + V.tx + "px," + V.ty + "px) scale(" + V.s + ") rotate(" + V.rot + "deg) translate(" + (-V.w / 2) + "px," + (-V.h / 2) + "px)";
@@ -462,16 +499,19 @@ function renderMarks(){
         '<path d="M' + L + ' ' + L + 'L' + (L - 15) + ' ' + (L - 4) + 'L' + (L - 4) + ' ' + (L - 15) + 'Z" fill="#C62828" stroke="#fff" stroke-width="1"/></svg></div>';
     }
     // g … 並べて表示する樹木（植樹帯など）。少し拡大した所から番号を出す（まだ狭いときは補助番号だけ）
-    const gShort = p.g && !tags && !isCur && !isSel && V.s >= 0.28;
-    if(tags || isCur || isSel || gShort){
+    const gShort = p.g && !tags && !isCur && !isSel && !p.col && V.s >= 0.28;
+    if(tags || isCur || isSel || gShort || p.col){      // 右の列（位置未確定）はいつも番号を出す
       const it = st.items[i];
       const lbl = gShort ? (it.hojo || treeLabel(it, false)) : labelOf(it, done.get(it.no));
-      tagReq.push({x: q.x, y: q.y, r: dd / 2, w: tagWidth(lbl), h: 15, self: obst.length - 1, pri: (isCur || isSel) ? 2 : 0, text: lbl, cur: isCur || isSel});
+      const tq = {x: q.x, y: q.y, r: dd / 2, w: tagWidth(lbl), h: 15, self: obst.length - 1, pri: (isCur || isSel) ? 2 : 0, text: lbl, cur: isCur || isSel};
+      if(p.col){ tq.fixed = true; tq.lx = q.x + dd / 2 + 3; tq.ly = q.y - 7.5; tq.lead = false; }     // 右の列：番号は印のすぐ右
+      tagReq.push(tq);
     }
   });
   // 番号札：ほかの札・印と重ならない所に置く。離して置いた札は引出線で印とつなぐ
   if(tagReq.length){
-    layoutTags(tagReq, obst, 2);
+    const fixedT = tagReq.filter(t => t.fixed);
+    layoutTags(tagReq.filter(t => !t.fixed), obst, 2, fixedT.map(t => ({x1: t.lx, y1: t.ly, x2: t.lx + t.w, y2: t.ly + t.h})));
     let lines = "";
     tagReq.forEach(t => {
       if(t.lead){ const L = leadLine(t); lines += '<line x1="' + L.x1.toFixed(1) + '" y1="' + L.y1.toFixed(1) + '" x2="' + L.x2.toFixed(1) + '" y2="' + L.y2.toFixed(1) + '"/>'; }
@@ -581,7 +621,12 @@ function tapAt(sx, sy){
       if(!chooseNear(sx, sy, i => doSwap(i))) toast("入れ替える相手の樹木の印をタップしてください");
       return;
     }
-    if(fixSel){ placeFix(sx, sy); return; }
+    if(fixSel){
+      // 図面の外（右の列）をタップしたら、その木を選び直す（続けて直している途中で順番を変えるとき）
+      const ip = toImage(sx, sy);
+      if((ip.x < 0 || ip.y < 0 || ip.x > V.w || ip.y > V.h) && chooseNear(sx, sy, i => selectFix(i))) return;
+      placeFix(sx, sy); return;
+    }
     if(!chooseNear(sx, sy, i => selectFix(i))) toast("動かす樹木の印をタップしてください");
     return;
   }
@@ -601,8 +646,11 @@ function setFixing(on){
   $z("zFixBtn").classList.toggle("on", on);
   if(on){
     // 入力中の樹木がこの図面にあれば、その樹木から直せるようにしておく
-    const st = listState(), it = curItem();
-    if(it && st){ const c = itemKey(it); if(posOnDrawing(dz).some(p => p.k === c.k)) selectFix(st.idx); }
+    // 右の列（位置未確定）の木があれば、入力中の木がその列に無いかぎり列の最初の木から（gj-v87）
+    const st = listState(), it = curItem(), ps = posOnDrawing(dz), c = it && itemKey(it);
+    const cur = c && ps.find(p => p.k === c.k), col0 = nextUnsure(-1);
+    if(cur && (cur.col || !col0)) selectFix(st.idx);
+    else if(col0) selectFix(idxOf.get(col0.k));
   }
   updateBar(); schedule();
 }
@@ -611,6 +659,7 @@ function selectFix(i){
   const it = st.items[i]; if(!it) return;
   swapping = false;
   fixSel = Object.assign({it, i}, itemKey(it));
+  fixSel.col = posOnDrawing(dz).some(p => p.k === fixSel.k && p.col);     // 右の列（位置未確定）の木
   updateBar(); schedule();
 }
 function updateBar(){
@@ -646,7 +695,9 @@ function updateBar(){
         '<button type="button" data-a="swapEnd">やめる</button><button type="button" data-a="fixEnd">終わる</button>';
     } else {
       const f = fixesFor()[fixSel.k];
-      bar.innerHTML = '<span><b>' + esc(treeLabel(fixSel.it, false)) + '</b> の正しい位置をタップ（拡大すると正確です）</span><span style="flex:1"></span>' +
+      const nCol = fixSel.col ? posOnDrawing(dz).filter(p => p.col).length : 0;
+      bar.innerHTML = '<span><b>' + esc(treeLabel(fixSel.it, false)) + '</b> の正しい位置をタップ（拡大すると正確です）' +
+        (nCol ? '<br><small>位置未確定 残り' + nCol + '本：置くと右の列の次の木に進みます</small>' : '') + '</span><span style="flex:1"></span>' +
         '<button type="button" data-a="swap">番号を入れ替える</button>' +
         (f && f.add ? '<button type="button" data-a="addDel">追加を取り消す</button>'
                     : (f ? '<button type="button" data-a="fixUndo">元の位置に戻す</button>' : '')) +
@@ -681,8 +732,15 @@ function placeFix(sx, sy){
   f[fixSel.k] = Object.assign({}, old, {z: dz, x: Math.round(ip.x * 10) / 10, y: Math.round(ip.y * 10) / 10, m: fixSel.m, h: fixSel.h, t: Date.now()});
   delete f[fixSel.k].u;
   FIX[rKey] = f; store("gj_zfix", FIX);
-  toast(treeLabel(fixSel.it, false) + " の位置を保存しました");
-  fixSel = null; updateBar(); schedule();
+  // 続けて直す（gj-v87）：位置未確定の木を置いたら、この図面の次の位置未確定の木を選んでおく（正しい位置をタップするだけで次々に置ける）
+  const wasCol = !!fixSel.col, placed = treeLabel(fixSel.it, false), nx = wasCol ? nextUnsure(fixSel.i) : null;
+  if(nx){
+    selectFix(idxOf.get(nx.k));
+    toast(placed + " を置きました。次は " + treeLabel(fixSel.it, false) + "（違う木なら右の列でその木をタップ）");
+  } else {
+    toast(treeLabel(fixSel.it, false) + " の位置を保存しました" + (wasCol ? "（この図面の位置未確定の樹木はすべて置きました）" : ""));
+    fixSel = null; updateBar(); schedule();
+  }
 }
 /* 2本の樹木の位置を入れ替える（図面の番号と印が逆になっていたとき）。直した位置として保存 */
 function doSwap(i){
@@ -692,6 +750,7 @@ function doSwap(i){
   if(b.k === fixSel.k){ toast("別の樹木の印をタップしてください"); return; }
   const pos = allPos(), pa = pos.find(p => p.k === fixSel.k), pb = pos.find(p => p.k === b.k);
   if(!pa || !pb){ toast("位置が分からない樹木とは入れ替えできません"); return; }
+  if(pa.col || pb.col){ toast("右の列（位置未確定）の樹木とは入れ替えできません。正しい位置をタップして置いてください"); return; }
   const f = FIX[rKey] || {}, t = Date.now();
   f[fixSel.k] = Object.assign({}, f[fixSel.k] || {}, {z: pb.z, x: pb.x, y: pb.y, m: fixSel.m, h: fixSel.h, t});
   f[b.k] = Object.assign({}, f[b.k] || {}, {z: pa.z, x: pa.x, y: pa.y, m: b.m, h: b.h, t});
