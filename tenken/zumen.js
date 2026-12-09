@@ -702,14 +702,9 @@ function setFixing(on){
   fixing = on; fixSel = null; swapping = false;
   document.body.classList.toggle("zFixing", on);
   $z("zFixBtn").classList.toggle("on", on);
-  if(on){
-    // 入力中の樹木がこの図面にあれば、その樹木から直せるようにしておく
-    // 右の列（位置未確定）の木があれば、入力中の木がその列に無いかぎり列の最初の木から（gj-v87）
-    const st = listState(), it = curItem(), ps = posOnDrawing(dz), c = it && itemKey(it);
-    const cur = c && ps.find(p => p.k === c.k), col0 = nextUnsure(-1);
-    if(cur && (cur.col || !col0)) selectFix(st.idx);
-    else if(col0) selectFix(idxOf.get(col0.k));
-  }
+  // 押した直後は何も選ばない（gj-v90、2026-12-09 ユーザー指示）。前は入力中の木や右の列の最初の木を選んでいたため、
+  // 置いた木の印をタップしても選んだ木がそこへ置かれてしまい、置いた木を直せなかった。
+  // 図面の印か右の列の木をタップして選ぶ → 正しい位置をタップ。右の列の木を置いたときだけ、次の列の木へ進む
   updateBar(); schedule();
 }
 function selectFix(i){
@@ -746,7 +741,7 @@ function updateBar(){
       '<button type="button" data-a="delEnd">やめる</button>';
   } else if(fixing){
     if(!fixSel){
-      bar.innerHTML = '<span><b>位置を直す</b>：動かす樹木の印をタップ → 正しい位置をタップ（続けて直せます）</span><span style="flex:1"></span>' +
+      bar.innerHTML = '<span><b>位置を直す</b>：動かす樹木（図面の印・右の列の木）をタップ → 正しい位置をタップ（続けて直せます）</span><span style="flex:1"></span>' +
                       undoBtn() + '<button type="button" data-a="fixEnd">終わる</button>';
     } else if(swapping){
       bar.innerHTML = '<span><b>' + esc(treeLabel(fixSel.it, false)) + '</b> と番号（位置）を入れ替える樹木の印をタップ</span><span style="flex:1"></span>' +
@@ -755,11 +750,11 @@ function updateBar(){
       const f = fixesFor()[fixSel.k];
       const nCol = fixSel.col ? posOnDrawing(dz).filter(p => p.col).length : 0;
       bar.innerHTML = '<span><b>' + esc(treeLabel(fixSel.it, false)) + '</b> の正しい位置をタップ（拡大すると正確です）' +
-        (nCol ? '<br><small>位置未確定 残り' + nCol + '本：置くと右の列の次の木に進みます</small>' : '') + '</span><span style="flex:1"></span>' +
+        (nCol ? '<br><small>位置未確定 残り' + nCol + '本：置くと右の列の次の木に進みます。置いた木を直すときは［選び直す］→ その印をタップ</small>' : '') + '</span><span style="flex:1"></span>' +
         '<button type="button" data-a="swap">番号を入れ替える</button>' +
         (f && f.add ? '<button type="button" data-a="addDel">追加を取り消す</button>'
                     : (f ? '<button type="button" data-a="fixUndo">元の位置に戻す</button>' : '')) +
-        undoBtn() + '<button type="button" data-a="fixOther">別の樹木</button><button type="button" data-a="fixEnd">終わる</button>';
+        undoBtn() + '<button type="button" data-a="fixOther">選び直す</button><button type="button" data-a="fixEnd">終わる</button>';
     }
   } else bar.innerHTML = "";
   bar.querySelectorAll("button[data-a]").forEach(b => b.onclick = ev => { ev.stopPropagation(); barAction(b.dataset.a); });
