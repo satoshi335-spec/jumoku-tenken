@@ -668,6 +668,32 @@ function hideChoose(){ $z("zChoose").style.display = "none"; }
 
 /* ================= 位置を直す（続けて何本でも直せる。直すたびにiPadに保存） ================= */
 let fixing = false, fixSel = null, swapping = false;
+/* 戻す（gj-v89、2026-12-09 ユーザー指示「間違えて二つ続けて重なったときなど」）：位置を直す操作を1つずつ取り消す。
+   [{route, label, short, items: [{k, i, old}]}]（old＝直す前の gj_zfix の値。無ければ null＝台帳の位置・右の列に戻る）。
+   iPadに残す（gj_zundo、最大50。アプリを開き直しても戻せる） */
+const UNDO = load("gj_zundo", []);
+function pushUndo(label, keys, short){
+  const f = FIX[rKey] || {};
+  UNDO.push({route: rKey, label, short, items: keys.map(x => ({k: x.k, i: x.i, old: f[x.k] ? JSON.parse(JSON.stringify(f[x.k])) : null}))});
+  if(UNDO.length > 50) UNDO.shift();
+  store("gj_zundo", UNDO);
+}
+function lastUndo(){ for(let j = UNDO.length - 1; j >= 0; j--){ if(UNDO[j].route === rKey) return j; } return -1; }
+async function doUndo(){
+  const j = lastUndo(); if(j < 0){ toast("戻せる操作がありません"); return; }
+  const u = UNDO.splice(j, 1)[0], f = FIX[rKey] || {};
+  store("gj_zundo", UNDO);
+  u.items.forEach(x => { if(x.old) f[x.k] = x.old; else delete f[x.k]; });
+  FIX[rKey] = f; store("gj_zfix", FIX);
+  swapping = false;
+  // 戻した木が別の図面なら、その図面を出す
+  const p0 = u.items[0] && allPos().find(p => p.k === u.items[0].k);
+  if(p0 && nz(p0.z) !== nz(dz)) await showDrawing(p0.z, true);
+  const x0 = u.items[0];
+  const i0 = x0 ? idxOf.get(x0.k) : null;      // リストの何番目かは取り込み直しで変わるので、キーで探す
+  if(i0 != null) selectFix(i0); else { fixSel = null; updateBar(); schedule(); }
+  toast(u.label + "を取り消しました" + (fixSel ? "。" + treeLabel(fixSel.it, false) + " を置き直せます" : ""));
+}
 let addMode = false, addPt = null;
 function setFixing(on){
   if(on && addMode) setAdding(false);
@@ -721,7 +747,7 @@ function updateBar(){
   } else if(fixing){
     if(!fixSel){
       bar.innerHTML = '<span><b>位置を直す</b>：動かす樹木の印をタップ → 正しい位置をタップ（続けて直せます）</span><span style="flex:1"></span>' +
-                      '<button type="button" data-a="fixEnd">終わる</button>';
+                      undoBtn() + '<button type="button" data-a="fixEnd">終わる</button>';
     } else if(swapping){
       bar.innerHTML = '<span><b>' + esc(treeLabel(fixSel.it, false)) + '</b> と番号（位置）を入れ替える樹木の印をタップ</span><span style="flex:1"></span>' +
         '<button type="button" data-a="swapEnd">やめる</button><button type="button" data-a="fixEnd">終わる</button>';
@@ -733,12 +759,17 @@ function updateBar(){
         '<button type="button" data-a="swap">番号を入れ替える</button>' +
         (f && f.add ? '<button type="button" data-a="addDel">追加を取り消す</button>'
                     : (f ? '<button type="button" data-a="fixUndo">元の位置に戻す</button>' : '')) +
-        '<button type="button" data-a="fixOther">別の樹木</button><button type="button" data-a="fixEnd">終わる</button>';
+        undoBtn() + '<button type="button" data-a="fixOther">別の樹木</button><button type="button" data-a="fixEnd">終わる</button>';
     }
   } else bar.innerHTML = "";
   bar.querySelectorAll("button[data-a]").forEach(b => b.onclick = ev => { ev.stopPropagation(); barAction(b.dataset.a); });
 }
+function undoBtn(){
+  const j = lastUndo();
+  return j < 0 ? "" : '<button type="button" data-a="fixBack">↩ 戻す（' + esc(UNDO[j].short) + '）</button>';
+}
 function barAction(a){
+  if(a === "fixBack"){ doUndo(); return; }
   if(a === "mvEnd"){ setMoving(false); return; }
   if(a === "mvRe"){ mvSel = null; updateBar(); schedule(); return; }
   if(a === "delEnd"){ setDeleting(false); return; }
@@ -748,6 +779,7 @@ function barAction(a){
   else if(a === "swap"){ swapping = true; updateBar(); }
   else if(a === "swapEnd"){ swapping = false; updateBar(); }
   else if(a === "fixUndo"){
+    pushUndo(treeLabel(fixSel.it, false) + " を元の位置に戻した操作", [fixSel], treeLabel(fixSel.it, false));
     const f = FIX[rKey] || {}; delete f[fixSel.k]; FIX[rKey] = f; store("gj_zfix", FIX);
     toast(treeLabel(fixSel.it, false) + " を元の位置に戻しました");
     fixSel = null; updateBar(); schedule();
@@ -760,6 +792,7 @@ function placeFix(sx, sy){
   if(!fixSel) return;
   const ip = toImage(sx, sy);
   if(ip.x < 0 || ip.y < 0 || ip.x > V.w || ip.y > V.h){ toast("図面の中をタップしてください"); return; }
+  pushUndo(treeLabel(fixSel.it, false) + " の配置", [fixSel], treeLabel(fixSel.it, false));
   const f = FIX[rKey] || {}, old = f[fixSel.k] || {};
   f[fixSel.k] = Object.assign({}, old, {z: dz, x: Math.round(ip.x * 10) / 10, y: Math.round(ip.y * 10) / 10, m: fixSel.m, h: fixSel.h, t: Date.now()});
   delete f[fixSel.k].u;
@@ -783,6 +816,7 @@ function doSwap(i){
   const pos = allPos(), pa = pos.find(p => p.k === fixSel.k), pb = pos.find(p => p.k === b.k);
   if(!pa || !pb){ toast("位置が分からない樹木とは入れ替えできません"); return; }
   if(pa.col || pb.col){ toast("右の列（位置未確定）の樹木とは入れ替えできません。正しい位置をタップして置いてください"); return; }
+  pushUndo(treeLabel(fixSel.it, false) + " と " + treeLabel(it, false) + " の入れ替え", [fixSel, {k: b.k, i}], "入れ替え");
   const f = FIX[rKey] || {}, t = Date.now();
   f[fixSel.k] = Object.assign({}, f[fixSel.k] || {}, {z: pb.z, x: pb.x, y: pb.y, m: fixSel.m, h: fixSel.h, t});
   f[b.k] = Object.assign({}, f[b.k] || {}, {z: pa.z, x: pa.x, y: pa.y, m: b.m, h: b.h, t});
